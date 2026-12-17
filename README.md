@@ -6,13 +6,13 @@ No database. Rooms live purely in **server memory** — create a room, share the
 
 ## Features
 
-- 🏏 **10 IPL teams** — CSK, MI, RCB, KKR, RR, SRH, DC, PBKS, LSG, GT with 150+ real IPL players
-- 🔌 **Real-time WebSocket bidding** — Socket.io keeps purse, timer, price, and squad synced across all 10 clients
-- 💰 **Real auction purse logic** — bid commits your purse immediately; when you're outbid, your previous committed amount is refunded back to your purse
-- 🔐 **Session-based rooms** — 6-character room codes; create, share, join. No accounts, no database
-- ⏱️ **20-second bid timer** — per-player countdown with auto-skip
-- 👑 **Host controls** — room host starts, pauses, and ends the auction
-- 📱 **Responsive React frontend** — Vite + React, works on desktop and mobile
+- **10 IPL teams** — CSK, MI, RCB, KKR, RR, SRH, DC, PBKS, LSG, GT with 150+ real IPL players
+- **Real-time WebSocket bidding** — Socket.io keeps purse, timer, price, and squad synced across all 10 clients
+- **Real auction purse logic** — bid commits your purse immediately; when you're outbid, your previous committed amount is refunded back to your purse
+- **Session-based rooms** — 6-character room codes; create, share, join. No accounts, no database
+- **20-second bid timer** — per-player countdown with auto-skip
+- **Host controls** — room host starts, pauses, and ends the auction
+- **Responsive React frontend** — Vite + React, works on desktop and mobile
 
 ## Tech Stack
 
