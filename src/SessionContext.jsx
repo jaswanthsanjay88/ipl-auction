@@ -1,68 +1,76 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { parsePrice } from './data.js';
-
-const STORAGE_PREFIX = 'ipl_auction_room_';
+import { firebaseConfig } from './firebase/config.js';
+import { initializeApp } from 'firebase/app';
+import { getDatabase, ref, set, get, onValue, push, remove, serverTimestamp } from 'firebase/database';
 
 const SessionContext = createContext(null);
 
+// Initialize Firebase (lazily, only when needed)
+let appRef = null;
+let dbRef = null;
+let initPromise = null;
+
+const ensureFirebase = () => {
+  if (appRef) return Promise.resolve();
+  if (!initPromise) {
+    initPromise = (async () => {
+      appRef = initializeApp(firebaseConfig);
+      dbRef = getDatabase(appRef);
+    })();
+  }
+  return initPromise;
+};
+
+const roomPath = (code) => `rooms/${code}`;
+
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null); // { code, name, teamId, format, role, joined }
-  const [room, setRoom] = useState(null); // full room state
+  const [room, setRoom] = useState(null); // full room state from Firebase
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
 
-  const channelRef = useRef(null);
-  const storageKeyRef = useRef(null);
-  const broadcastRef = useRef(null);
+  const listenerRef = useRef(null);
+  const codeRef = useRef(null);
 
-  const saveRoom = useCallback((code, next) => {
-    try {
-      localStorage.setItem(STORAGE_PREFIX + code, JSON.stringify(next));
-    } catch (e) {
-      console.warn('localStorage save failed', e);
-    }
+  const saveRoom = useCallback(async (code, next) => {
+    await ensureFirebase();
+    const path = ref(dbRef, roomPath(code));
+    await set(path, next);
     setRoom(next);
   }, []);
 
-  const loadRoom = useCallback((code) => {
-    try {
-      const raw = localStorage.getItem(STORAGE_PREFIX + code);
-      if (raw) return JSON.parse(raw);
-    } catch (e) {
-      console.warn('localStorage load failed', e);
-    }
-    return null;
+  const loadRoom = useCallback(async (code) => {
+    await ensureFirebase();
+    const snapshot = await get(ref(dbRef, roomPath(code)));
+    return snapshot.exists() ? snapshot.val() : null;
   }, []);
 
-  const initChannel = useCallback((code) => {
-    if (broadcastRef.current) {
-      try { broadcastRef.current.close(); } catch {}
-      broadcastRef.current = null;
+  // Listen to Firebase Realtime Database for room updates (cross-device sync)
+  const initListener = useCallback((code) => {
+    if (listenerRef.current) {
+      try { listenerRef.current(); } catch {}
+      listenerRef.current = null;
     }
-    const bc = new BroadcastChannel(`ipl_auction_${code}`);
-    broadcastRef.current = bc;
-    bc.onmessage = (ev) => {
-      const { type, payload } = ev.data || {};
-      if (type === 'room_state') {
-        setRoom(payload);
-      } else if (type === 'session_joined') {
-        // notify that another peer joined; room state will follow via room_state
+    codeRef.current = code;
+    const path = ref(dbRef, roomPath(code));
+    listenerRef.current = onValue(path, (snapshot) => {
+      if (snapshot.exists()) {
+        setRoom(snapshot.val());
       }
-    };
-    return bc;
+    });
   }, []);
 
-  // Join or create a room purely in-session (no backend)
-  const joinRoom = useCallback(({ code, name, teamId, format, role = 'player' }) => {
-    const existing = loadRoom(code);
+  // Join or create a room in Firebase Realtime Database
+  const joinRoom = useCallback(async ({ code, name, teamId, format, role = 'player' }) => {
+    await ensureFirebase();
+    const existing = await loadRoom(code);
     let next;
 
     if (existing) {
-      // Re-joining an existing room: keep host state, add/merge this peer
       next = { ...existing };
       next.players = next.players || {};
       next.players[name] = { name, teamId, joinedAt: Date.now() };
-      // If this peer is the host taking over, mark as host
       if (role === 'host') next.host = name;
     } else {
       next = {
@@ -81,65 +89,60 @@ export function SessionProvider({ children }) {
         bids: [],
         squad: [],
         activity: [
-          { t: 'sys', text: `${name} created room ${code}` },
+          { t: 'sys', text: `${name} created room ${code}`, at: Date.now() },
         ],
       };
     }
 
-    saveRoom(code, next);
+    await saveRoom(code, next);
     setSession({ code, name, teamId, format, role, joined: true });
     setConnected(true);
     setRoom(next);
 
-    initChannel(code);
-    broadcastRef.current.postMessage({ type: 'session_joined', payload: { name, code } });
-    broadcastRef.current.postMessage({ type: 'room_state', payload: next });
+    initListener(code);
 
     return { ok: true, code, state: next };
-  }, [loadRoom, saveRoom, initChannel]);
+  }, [loadRoom, saveRoom, initListener]);
 
-  const leaveRoom = useCallback(() => {
-    if (broadcastRef.current) {
-      try { broadcastRef.current.close(); } catch {}
-      broadcastRef.current = null;
+  const leaveRoom = useCallback(async () => {
+    if (listenerRef.current) {
+      try { listenerRef.current(); } catch {}
+      listenerRef.current = null;
     }
     setSession(null);
     setRoom(null);
     setConnected(false);
+    codeRef.current = null;
   }, []);
 
   // Host actions
-  const updateRoom = useCallback((updates) => {
-    if (!session) return;
+  const updateRoom = useCallback(async (updates) => {
+    if (!session || !codeRef.current) return;
     const next = { ...room, ...updates };
-    saveRoom(session.code, next);
-    setRoom(next);
-    if (broadcastRef.current) {
-      broadcastRef.current.postMessage({ type: 'room_state', payload: next });
-    }
+    await saveRoom(codeRef.current, next);
   }, [session, room, saveRoom]);
 
-  const startAuction = useCallback(() => {
+  const startAuction = useCallback(async () => {
     if (!session || session.role !== 'host') { setError('Only the host can start'); return; }
-    updateRoom({ paused: false, ended: false, activity: [...(room?.activity || []), { t: 'sys', text: 'Auction started' }] });
+    await updateRoom({ paused: false, ended: false, activity: [...(room?.activity || []), { t: 'sys', text: 'Auction started', at: Date.now() }] });
   }, [session, room, updateRoom]);
 
-  const pauseAuction = useCallback(() => {
+  const pauseAuction = useCallback(async () => {
     if (!session || session.role !== 'host') { setError('Only the host can pause'); return; }
-    updateRoom({ paused: true, activity: [...(room?.activity || []), { t: 'sys', text: 'Auction paused by host' }] });
+    await updateRoom({ paused: true, activity: [...(room?.activity || []), { t: 'sys', text: 'Auction paused by host', at: Date.now() }] });
   }, [session, room, updateRoom]);
 
-  const continueAuction = useCallback(() => {
+  const continueAuction = useCallback(async () => {
     if (!session || session.role !== 'host') { setError('Only the host can continue'); return; }
-    updateRoom({ paused: false, activity: [...(room?.activity || []), { t: 'sys', text: 'Auction resumed by host' }] });
+    await updateRoom({ paused: false, activity: [...(room?.activity || []), { t: 'sys', text: 'Auction resumed by host', at: Date.now() }] });
   }, [session, room, updateRoom]);
 
-  const endAuction = useCallback(() => {
+  const endAuction = useCallback(async () => {
     if (!session || session.role !== 'host') { setError('Only the host can end'); return; }
-    updateRoom({ ended: true, activity: [...(room?.activity || []), { t: 'sys', text: 'Auction ended' }] });
+    await updateRoom({ ended: true, activity: [...(room?.activity || []), { t: 'sys', text: 'Auction ended', at: Date.now() }] });
   }, [session, room, updateRoom]);
 
-  const placeBid = useCallback(({ price, bidderName, bidderTeam }) => {
+  const placeBid = useCallback(async ({ price, bidderName, bidderTeam }) => {
     if (!session) return { ok: false, error: 'Not in a room' };
     const next = { ...room };
     next.bids = next.bids || [];
@@ -147,16 +150,13 @@ export function SessionProvider({ children }) {
     next.currentPrice = price;
     next.highestBidder = { name: bidderName, price, team: bidderTeam };
     next.activity = next.activity || [];
-    next.activity.push({ t: 'bid', text: `${bidderName} bid ₹${price} Cr` });
-    saveRoom(session.code, next);
+    next.activity.push({ t: 'bid', text: `${bidderName} bid ₹${price} Cr`, at: Date.now() });
+    await saveRoom(session.code, next);
     setRoom(next);
-    if (broadcastRef.current) {
-      broadcastRef.current.postMessage({ type: 'room_state', payload: next });
-    }
     return { ok: true };
   }, [session, room, saveRoom]);
 
-  const passPlayer = useCallback(() => {
+  const passPlayer = useCallback(async () => {
     if (!session) return { ok: false, error: 'Not in a room' };
     const next = { ...room };
     const order = next.playerOrder || [];
@@ -165,7 +165,7 @@ export function SessionProvider({ children }) {
       next.currentPlayer = null;
       next.ended = true;
       next.activity = next.activity || [];
-      next.activity.push({ t: 'sys', text: 'All players auctioned — auction ended' });
+      next.activity.push({ t: 'sys', text: 'All players auctioned — auction ended', at: Date.now() });
     } else {
       next.currentPlayer = order[idx];
       next.currentPrice = parsePrice(order[idx]?.price);
@@ -173,17 +173,14 @@ export function SessionProvider({ children }) {
       next.bids = [];
       next.highestBidder = null;
       next.activity = next.activity || [];
-      next.activity.push({ t: 'sys', text: `Next player: ${order[idx].name}` });
+      next.activity.push({ t: 'sys', text: `Next player: ${order[idx].name}`, at: Date.now() });
     }
-    saveRoom(session.code, next);
+    await saveRoom(session.code, next);
     setRoom(next);
-    if (broadcastRef.current) {
-      broadcastRef.current.postMessage({ type: 'room_state', payload: next });
-    }
     return { ok: true };
   }, [session, room, saveRoom]);
 
-  const buyPlayer = useCallback((player) => {
+  const buyPlayer = useCallback(async (player) => {
     if (!session) return { ok: false, error: 'Not in a room' };
     const next = { ...room };
     next.squad = next.squad || [];
@@ -193,27 +190,21 @@ export function SessionProvider({ children }) {
     next.highestBidder = null;
     next.currentPlayer = null;
     next.activity = next.activity || [];
-    next.activity.push({ t: 'sys', text: `${player.name} sold for ₹${next.currentPrice || 0} Cr` });
-    saveRoom(session.code, next);
+    next.activity.push({ t: 'sys', text: `${player.name} sold for ₹${next.currentPrice || 0} Cr`, at: Date.now() });
+    await saveRoom(session.code, next);
     setRoom(next);
-    if (broadcastRef.current) {
-      broadcastRef.current.postMessage({ type: 'room_state', payload: next });
-    }
     return { ok: true };
   }, [session, room, saveRoom]);
 
-  const setCurrentPlayer = useCallback((player) => {
+  const setCurrentPlayer = useCallback(async (player) => {
     if (!session || session.role !== 'host') return;
     const next = { ...room };
     next.currentPlayer = player;
     next.currentPrice = parsePrice(player?.price);
     next.bids = [];
     next.highestBidder = null;
-    saveRoom(session.code, next);
+    await saveRoom(session.code, next);
     setRoom(next);
-    if (broadcastRef.current) {
-      broadcastRef.current.postMessage({ type: 'room_state', payload: next });
-    }
   }, [session, room, saveRoom]);
 
   const ctx = {

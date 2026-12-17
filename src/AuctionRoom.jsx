@@ -47,7 +47,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
     const first = shuffled[0];
     updateRoom({
       currentPlayer: first,
-      currentPrice: first.basePrice,
+      currentPrice: parsePrice(first.price),
       bids: [],
       highestBidder: null,
       playerOrder: shuffled,
@@ -167,7 +167,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
       paused: false,
       ended: false,
       currentPlayer: first,
-      currentPrice: first.basePrice,
+      currentPrice: parsePrice(first.price),
       bids: [],
       highestBidder: null,
       playerOrder: shuffled,
@@ -188,7 +188,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
     const nextPlayer = order[idx];
     updateRoom({
       currentPlayer: nextPlayer,
-      currentPrice: nextPlayer.basePrice,
+      currentPrice: parsePrice(nextPlayer.price),
       bids: [],
       highestBidder: null,
       playerIndex: idx,
