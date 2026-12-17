@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { PLAYERS_OBJ as PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
+import { useSession } from './SessionContext.jsx';
 
-export default function AuctionRoom({ name, team, format, code, onExit, showToast, toast, socket }) {
+export default function AuctionRoom({ name, team, format, code, onExit, showToast, toast, startAuction, pauseAuction, continueAuction, endAuction, isHost }) {
+  const { session, room, placeBid, passPlayer, buyPlayer, setCurrentPlayer, updateRoom } = useSession();
   const [tab, setTab] = useState('activity');
   const [chat, setChat] = useState('');
   const [copied, setCopied] = useState(false);
-  const [paused, setPaused] = useState(false);
   const [ended, setEnded] = useState(false);
 
-  // Server-synced state
-  const [state, setState] = useState(null);
+  // Session-synced state
+  const state = room;
   const [myTeamId, setMyTeamId] = useState(team.id);
   const [myName, setMyName] = useState(name);
 
@@ -18,26 +19,13 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
 
   const playerRef = useRef(null);
 
-  // Sync server state
   useEffect(() => {
-    if (!socket) return;
-    socket.on('state', (s) => {
-      setState(s);
-      setMyTeamId(s.myTeamId);
-      setMyName(s.myName);
-    });
-    socket.on('timer', ({ timer }) => {
-      setState(s => s ? { ...s, timer } : s);
-    });
-    socket.on('ended', () => {
-      setEnded(true);
-    });
-    return () => {
-      socket.off('state');
-      socket.off('timer');
-      socket.off('ended');
-    };
-  }, [socket]);
+    if (session) {
+      setMyTeamId(session.teamId);
+      setMyName(session.name);
+    }
+    if (state?.ended) setEnded(true);
+  }, [session, state]);
 
   const p = state ? state.currentPlayer : PLAYERS[0];
   playerRef.current = p;
@@ -59,39 +47,37 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   const bids = state ? state.bids : [];
   const squad = state ? state.squad : [];
   const activity = state ? state.activity : [];
+  const paused = state ? state.paused : false;
 
   const handleBid = useCallback(() => {
-    if (ended || paused || !socket || !state) return;
+    if (ended || paused || !state) return;
     if (!myTeam) { showToast('Join a team first'); return; }
     const price = nextBid(currentPrice);
     if (price > myPurse) { showToast('Insufficient purse'); return; }
-    socket.emit('bid', { price }, (res) => {
-      if (!res.ok) { showToast(res.error || 'Bid failed'); return; }
-    });
-  }, [currentPrice, myPurse, ended, paused, socket, state, myTeam, showToast]);
+    const res = placeBid({ price, bidderName: myName, bidderTeam: myTeamId });
+    if (!res.ok) { showToast(res.error || 'Bid failed'); return; }
+  }, [currentPrice, myPurse, ended, paused, state, myTeam, myName, myTeamId, placeBid, showToast]);
 
   const handlePass = useCallback(() => {
-    if (ended || paused || !socket) return;
-    socket.emit('pass', (res) => {
-      if (!res.ok) showToast(res.error || 'Pass failed');
-    });
-  }, [ended, paused, socket, showToast]);
+    if (ended || paused) return;
+    const res = passPlayer();
+    if (!res.ok) showToast(res.error || 'Pass failed');
+  }, [ended, paused, passPlayer, showToast]);
 
   const handlePause = useCallback(() => {
-    if (!socket || !state) return;
-    socket.emit('pause');
-  }, [socket, state]);
+    pauseAuction();
+  }, [pauseAuction]);
+
+  const handleContinue = useCallback(() => {
+    continueAuction();
+  }, [continueAuction]);
 
   const handleEnd = useCallback(() => {
-    if (!socket || !state) return;
-    socket.emit('end_auction', (res) => {
-      if (!res.ok) showToast(res.error || 'End failed');
-    });
-  }, [socket, state, showToast]);
+    endAuction();
+  }, [endAuction, showToast]);
 
   const sendChat = () => {
-    if (!chat.trim() || !socket) return;
-    // chat is part of activity via server; for now just clear input
+    if (!chat.trim()) return;
     setChat('');
   };
 
@@ -108,10 +94,26 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <a href={`https://wa.me/?text=${encodeURIComponent('Join my IPL auction ' + code + ': ' + url)}`} target="_blank" rel="noreferrer" className="w-9 h-9 rounded-full bg-[#22C55E]/10 border border-[#22C55E]/30 text-[#22C55E] flex items-center justify-center hover:bg-[#22C55E]/20"><WhatsAppIcon size={17}/></a>
-          <button onClick={handlePause} className="w-9 h-9 rounded-full bg-[#121215] border border-[#27272A] flex items-center justify-center text-zinc-300 hover:text-white"><I.Pause size={16}/></button>
+          {isHost ? (
+            <>
+              {paused ? (
+                <button onClick={handleContinue} className="w-9 h-9 rounded-full bg-[#121215] border border-[#27272A] flex items-center justify-center text-emerald-400 hover:text-emerald-300"><I.Play size={16}/></button>
+              ) : (
+                <button onClick={handlePause} className="w-9 h-9 rounded-full bg-[#121215] border border-[#27272A] flex items-center justify-center text-zinc-300 hover:text-white"><I.Pause size={16}/></button>
+              )}
+            </>
+          ) : (
+            <span className="w-9 h-9 rounded-full bg-[#121215] border border-[#27272A] flex items-center justify-center text-zinc-500"><I.Pause size={16} opacity={40}/></span>
+          )}
           <button onClick={handleEnd} className="w-9 h-9 rounded-full bg-[#121215] border border-[#27272A] flex items-center justify-center text-zinc-400 hover:text-red-400"><I.X size={16}/></button>
         </div>
       </div>
+
+      {paused && isHost && (
+        <div className="bg-[#121215] border border-[#FACC15]/30 text-center px-4 py-2 text-sm font-semibold text-[#FACC15]">
+          Auction paused by host — click play to resume
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {/* Active Player Card */}
@@ -135,8 +137,8 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
             <div className="flex items-center gap-2 text-sm">
               <span className="text-zinc-500">Purse:</span> <span className="font-bold text-zinc-200">₹{Number(myPurse).toFixed(2)} Cr</span>
             </div>
-            <button onClick={handleBid} disabled={myPurse < currentPrice || ended || paused || !socket}
-              className={`flex-1 md:w-auto py-4 rounded-2xl font-bold text-[18px] transition shadow-[0_0_20px_rgba(34,197,94,.35)] ${myPurse < currentPrice || ended || paused || !socket ? 'bg-[#27272A] text-zinc-500 cursor-not-allowed' : 'bg-[#22C55E] text-black hover:bg-[#34D39B] active:scale-[0.98]'}`}>
+            <button onClick={handleBid} disabled={myPurse < currentPrice || ended || paused || !state}
+              className={`flex-1 md:w-auto py-4 rounded-2xl font-bold text-[18px] transition shadow-[0_0_20px_rgba(34,197,94,.35)] ${myPurse < currentPrice || ended || paused || !state ? 'bg-[#27272A] text-zinc-500 cursor-not-allowed' : 'bg-[#22C55E] text-black hover:bg-[#34D39B] active:scale-[0.98]'}`}>
               BID {Number(currentPrice).toFixed(2)} Cr
             </button>
           </div>

@@ -3,7 +3,7 @@ import { TEAMS, PLAYERS, ROLE_LABEL, BOT_NAMES, BOT_PERSONAS, nextBid, fmt, shuf
 import { I, WhatsAppIcon } from './icons.jsx';
 import AuctionRoom from './AuctionRoom.jsx';
 import Lobby from './Lobby.jsx';
-import { SocketProvider, useSocket } from './SocketContext.jsx';
+import { SessionProvider, useSession } from './SessionContext.jsx';
 
 const PURSE = 120;
 
@@ -32,7 +32,7 @@ function UserBadge({ name, team }) {
 }
 
 export default function App() {
-  const { socket, connected, error } = useSocket();
+  const { session, room, connected, error, joinRoom, leaveRoom, startAuction, pauseAuction, continueAuction, endAuction } = useSession();
 
   const [step, setStep] = useState(1); // 1 home, 2 format, 3 privacy, 4 lobby, 5 live
   const [name, setName] = useState('');
@@ -42,50 +42,39 @@ export default function App() {
   const [privacy, setPrivacy] = useState('public');
   const [playMode, setPlayMode] = useState('join');
   const [roomCodeState, setRoomCodeState] = useState(()=>roomCode());
-  const [joinedCode, setJoinedCode] = useState(null);
-  const [joinedTeamId, setJoinedTeamId] = useState(null);
-  const [joinedName, setJoinedName] = useState(null);
+  const [joinedCode, setJoinedCodeLocal] = useState(null);
+  const [joinedTeamId, setJoinedTeamIdLocal] = useState(null);
+  const [joinedName, setJoinedNameLocal] = useState(null);
   const [finding, setFinding] = useState(false);
   const [toast, setToast] = useState('');
   const team = teamById(teamId);
 
   const showToast = (m)=>{ setToast(m); setTimeout(()=>setToast(''),2600); };
 
-  // Handle socket join/create response
-  useEffect(() => {
-    if (!socket) return;
-    socket.on('joined', ({ code, teamId, name, state }) => {
-      setJoinedCode(code);
-      setJoinedTeamId(teamId);
-      setJoinedName(name);
-      setStep(4); // go to lobby
-    });
-    socket.on('connect_error', (err) => {
-      showToast('Connection error: ' + err.message);
-    });
-    return () => {
-      socket.off('joined');
-      socket.off('connect_error');
-    };
-  }, [socket, showToast]);
-
   const handleFind = ()=>{
-    if (!socket) { showToast('Socket not connected'); return; }
     setFinding(true);
-    if (playMode === 'create') {
-      socket.emit('create_room', { name: name||'You', teamId, format }, (res) => {
-        setFinding(false);
-        if (!res.ok) { showToast(res.error || 'Create failed'); return; }
-        // 'joined' event will handle navigation
-      });
-    } else {
-      socket.emit('join_room', { name: name||'You', teamId, code: roomCodeState }, (res) => {
-        setFinding(false);
-        if (!res.ok) { showToast(res.error || 'Join failed'); return; }
-        // 'joined' event will handle navigation
-      });
-    }
+    const role = playMode === 'create' ? 'host' : 'player';
+    const res = joinRoom({
+      code: roomCodeState,
+      name: name || 'You',
+      teamId,
+      format,
+      role,
+    });
+    setFinding(false);
+    if (!res.ok) { showToast(res.error || 'Failed'); return; }
+    setJoinedCodeLocal(res.code);
+    setJoinedTeamIdLocal(teamId);
+    setStep(4); // go to lobby
   };
+
+  useEffect(() => {
+    if (session) {
+      setJoinedCodeLocal(session.code);
+      setJoinedTeamIdLocal(session.teamId);
+      setJoinedNameLocal(session.name);
+    }
+  }, [session]);
 
   if (step===5) {
     return (
@@ -94,10 +83,14 @@ export default function App() {
         team={teamById(joinedTeamId)||team}
         format={format}
         code={joinedCode||roomCodeState}
-        onExit={()=>{ setStep(1); setJoinedCode(null); setJoinedTeamId(null); setJoinedName(null); }}
+        onExit={()=>{ leaveRoom(); setStep(1); setJoinedCodeLocal(null); setJoinedTeamIdLocal(null); setJoinedNameLocal(null); }}
         showToast={showToast}
         toast={toast}
-        socket={socket}
+        startAuction={startAuction}
+        pauseAuction={pauseAuction}
+        continueAuction={continueAuction}
+        endAuction={endAuction}
+        isHost={session?.role === 'host'}
       />
     );
   }

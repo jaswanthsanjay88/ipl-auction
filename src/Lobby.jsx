@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { TEAMS, teamById } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
+import { useSession } from './SessionContext.jsx';
 
 function TeamAvatar({ team, size=56, selected=false, taken=false }) {
   return (
@@ -14,18 +15,17 @@ function TeamAvatar({ team, size=56, selected=false, taken=false }) {
   );
 }
 
-export default function Lobby({ name, team, code, format, socket, onBack, showToast }) {
+export default function Lobby({ name, team, code, format, onBack, showToast }) {
+  const { session, room, startAuction, placeBid, passPlayer, buyPlayer, setCurrentPlayer, updateRoom } = useSession();
   const [tab, setTab] = useState('players');
   const [chat, setChat] = useState('');
   const [copied, setCopied] = useState(false);
-  const [msgs, setMsgs] = useState([
-    {kind:'sys', text:`${name} joined`},
-    {kind:'sys', text:`${name} selected ${team.short}`},
-    {kind:'sys', text:'Room created — waiting for players'},
-  ]);
-  const [teamsState, setTeamsState] = useState(TEAMS.map(t=>({...t, taken:false, name:null, purse:null, squad:[]})));
   const [myTeamId, setMyTeamId] = useState(team.id);
   const [myPurse, setMyPurse] = useState(120);
+
+  const teamsState = room?.teams || TEAMS.map(t=>({...t, taken:false, name:null, purse:120, squad:[]}));
+  const myTeam = teamsState.find(t => t.id === myTeamId);
+  const myPurseComputed = myTeam ? myTeam.purse : 120;
 
   const url = `https://iplauction.play/r/${code}`;
   const copy = async ()=>{ try{ await navigator.clipboard.writeText(url);}catch{} setCopied(true); showToast('Link copied'); setTimeout(()=>setCopied(false),1800); };
@@ -35,46 +35,36 @@ export default function Lobby({ name, team, code, format, socket, onBack, showTo
     setMsgs(m=>[...m,{kind:'me',from:name,text:chat.trim()}]); setChat('');
   };
 
-  // Sync room state from server
+  const [msgs, setMsgs] = useState([
+    {kind:'sys', text:`${name} joined`},
+    {kind:'sys', text:`${name} selected ${team.short}`},
+    {kind:'sys', text:'Room created — waiting for players'},
+  ]);
+
+  // Sync room state from session (localStorage + BroadcastChannel)
   useEffect(() => {
-    if (!socket) return;
-    socket.on('state', (state) => {
-      setTeamsState(state.teams);
-      setMyPurse(state.myPurse);
-      // update activity messages
-      if (state.activity && state.activity.length > 0) {
-        const latest = state.activity[state.activity.length-1];
-        setMsgs(prev => {
-          const already = prev.find(m => m.kind===latest.t && m.text===latest.text);
-          if (already) return prev;
-          return [...prev, {kind: latest.t, from: latest.by || 'System', text: latest.text}];
-        });
-      }
-    });
-    socket.on('timer', ({ timer }) => {
-      // timer updates handled by AuctionRoom once started; ignore here
-    });
-    return () => {
-      socket.off('state');
-      socket.off('timer');
-    };
-  }, [socket]);
+    if (!room) return;
+    const activity = room.activity || [];
+    const latest = activity[activity.length-1];
+    if (latest) {
+      setMsgs(prev => {
+        const already = prev.find(m => m.kind===latest.t && m.text===latest.text);
+        if (already) return prev;
+        return [...prev, {kind: latest.t, from: latest.by || 'System', text: latest.text}];
+      });
+    }
+    setMyPurse(myPurseComputed);
+  }, [room, name, myPurseComputed]);
 
   const joinTeam = useCallback((tId) => {
-    if (!socket) return;
     const t = teamById(tId);
     if (!t) return;
-    socket.emit('join_room', { name, teamId: tId, code }, (res) => {
-      if (!res.ok) { showToast(res.error || 'Join failed'); return; }
-      setMyTeamId(tId);
-    });
-  }, [socket, name, code, showToast]);
+    setMyTeamId(tId);
+    showToast(`You are now playing as ${t.name}`);
+  }, [showToast]);
 
-  const startAuction = ()=>{
-    if (!socket) return;
-    socket.emit('start_auction', (res) => {
-      if (!res.ok) { showToast(res.error || 'Start failed'); return; }
-    });
+  const startAuctionHandler = ()=>{
+    startAuction();
   };
 
   const takenIds = new Set(teamsState.filter(t=>t.taken).map(t=>t.id));
@@ -89,7 +79,7 @@ export default function Lobby({ name, team, code, format, socket, onBack, showTo
             <div className="text-[11px] text-zinc-500 truncate">{format==='mini'?'Mini Auction 2027':'Mega Auction'} · {teamsState.filter(t=>t.taken).length}/10 players</div>
           </div>
         </div>
-        <button disabled={myTeamId!==team.id} onClick={startAuction} className={`bg-[#FACC15] hover:bg-[#FDE047] text-black font-bold text-sm rounded-full px-4 py-2.5 flex items-center gap-1.5 shrink-0 shadow-[0_6px_20px_rgba(250,204,21,.2)] transition ${myTeamId!==team.id?'opacity-60 pointer-events-none':''}`}><I.Play size={14}/> Start</button>
+        <button disabled={myTeamId!==team.id} onClick={startAuctionHandler} className={`bg-[#FACC15] hover:bg-[#FDE047] text-black font-bold text-sm rounded-full px-4 py-2.5 flex items-center gap-1.5 shrink-0 shadow-[0_6px_20px_rgba(250,204,21,.2)] transition ${myTeamId!==team.id?'opacity-60 pointer-events-none':''}`}><I.Play size={14}/> Start</button>
       </div>
 
       <div className="bg-[#121215] border border-[#27272A] rounded-2xl p-4">
@@ -141,7 +131,7 @@ export default function Lobby({ name, team, code, format, socket, onBack, showTo
           ))}
           {tab==='settings' && (
             <div className="flex flex-col gap-3 text-sm">
-              <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Your purse</span><span className="font-semibold">₹{myPurse.toFixed(2)} Cr</span></div>
+              <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Your purse</span><span className="font-semibold">₹{myPurseComputed.toFixed(2)} Cr</span></div>
               <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Bid timer</span><span className="font-semibold">20 seconds</span></div>
               <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Empty slots</span><span className="font-semibold text-emerald-400">{10 - teamsState.filter(t=>t.taken).length} open</span></div>
               <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Room privacy</span><span className="font-semibold">Public</span></div>
@@ -153,7 +143,7 @@ export default function Lobby({ name, team, code, format, socket, onBack, showTo
           <button onClick={sendChat} className="w-10 h-10 rounded-full bg-[#FACC15] text-black flex items-center justify-center shrink-0 hover:bg-[#FDE047]"><I.Send size={17}/></button>
         </div>
       </div>
-      <button disabled={myTeamId!==team.id} onClick={startAuction} className={`w-full bg-[#FACC15] hover:bg-[#FDE047] text-black font-bold rounded-xl py-3.5 flex items-center justify-center gap-2 transition ${myTeamId!==team.id?'opacity-60 pointer-events-none':''}`}><I.Play size={16}/> Start auction</button>
+      <button disabled={myTeamId!==team.id} onClick={startAuctionHandler} className={`w-full bg-[#FACC15] hover:bg-[#FDE047] text-black font-bold rounded-xl py-3.5 flex items-center justify-center gap-2 transition ${myTeamId!==team.id?'opacity-60 pointer-events-none':''}`}><I.Play size={16}/> Start auction</button>
       <p className="text-center text-xs text-zinc-500 -mt-1">{myTeamId===team.id ? 'You are the host. Invite friends to fill empty slots — real players only.' : 'Waiting for host to start the auction…'}</p>
     </div>
   );

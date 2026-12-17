@@ -1,13 +1,13 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
-import { SocketProvider } from './SocketContext.jsx'
+import { SessionProvider } from './SessionContext.jsx'
 import './index.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <SocketProvider>
+    <SessionProvider>
       <App />
-    </SocketProvider>
+    </SessionProvider>
   </React.StrictMode>
 )
