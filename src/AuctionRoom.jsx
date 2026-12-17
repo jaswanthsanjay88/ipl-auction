@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode, shufflePlayers, ROLE_LABEL } from './data.js';
+import { PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode, shufflePlayers, ROLE_LABEL, parsePrice } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
 import { useSession } from './SessionContext.jsx';
 
@@ -65,6 +65,29 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   const p = state ? state.currentPlayer : null;
   playerRef.current = p;
 
+  // Countdown timer
+  const [timeLeft, setTimeLeft] = useState(timer);
+
+  useEffect(() => {
+    if (!state || paused || ended || !p) {
+      setTimeLeft(timer);
+      return;
+    }
+    let interval;
+    if (timeLeft > 0) {
+      interval = setInterval(() => {
+        setTimeLeft(t => {
+          if (t <= 1) {
+            handlePass();
+            return timer;
+          }
+          return t - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [state, timer, paused, ended, p, timeLeft, handlePass]);
+
   const flag = { IND: '🇮🇳', AUS: '🇦🇺', ENG: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', WI: '🇯🇲', SA: '🇿🇦', NZ: '🇳🇿', SL: '🇱🇰', BAN: '🇧🇩', AFG: '🇦🇫', IRE: '🇮🇪' }[p?.country] || '🏳️';
 
   const url = `${window.location.origin}/r/${code}`;
@@ -76,8 +99,8 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
 
   const myTeam = state ? state.teams.find(t => t.id === myTeamId) : null;
   const myPurse = myTeam ? myTeam.purse : 120;
-  const timer = state ? state.timer : 20;
-  const currentPrice = state ? state.currentPrice : p?.basePrice || 0;
+  const timer = state ? state.timer : 10;
+  const currentPrice = state ? Number(state.currentPrice ?? parsePrice(p?.price) ?? 0) : 0;
   const highestBidder = state ? state.highestBidder : null;
   const bids = state ? state.bids : [];
   const squad = state ? state.squad : [];
@@ -231,7 +254,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
             </div>
             <div className="text-right">
               <div className="text-[28px] font-bold text-[#FACC15]">{Number(currentPrice).toFixed(2)} Cr</div>
-              <div className="text-[13px] font-mono text-emerald-400 font-bold">{timer} SEC</div>
+              <div className="text-[13px] font-mono text-emerald-400 font-bold">{timeLeft} SEC</div>
             </div>
           </div>
           <div className="mt-5 flex items-center justify-between gap-4">

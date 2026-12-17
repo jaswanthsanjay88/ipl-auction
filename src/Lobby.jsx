@@ -23,7 +23,7 @@ export default function Lobby({ name, team, code, format, onBack, onStart, showT
   const [myTeamId, setMyTeamId] = useState(team.id);
   const [myPurse, setMyPurse] = useState(120);
 
-  const teamsState = room?.teams || TEAMS.map(t=>({...t, taken:false, name:null, purse:120, squad:[]}));
+  const teamsState = (room?.teams?.length ? room.teams : TEAMS.map(t=>({...t, taken:false, name:null, purse:120, squad:[]})));
   const myTeam = teamsState.find(t => t.id === myTeamId);
   const myPurseComputed = myTeam ? myTeam.purse : 120;
 
@@ -60,8 +60,15 @@ export default function Lobby({ name, team, code, format, onBack, onStart, showT
     const t = teamById(tId);
     if (!t) return;
     setMyTeamId(tId);
+    // Mark team as taken in room state
+    updateRoom({
+      teams: (room?.teams || TEAMS.map(tm => ({ ...tm, taken: false, name: null, purse: 120, squad: [] }))).map(tm =>
+        tm.id === tId ? { ...tm, taken: true, name, purse: 120, squad: [] } : tm
+      ),
+      activity: [...(room?.activity || []), { t: 'sys', by: name, text: `${name} joined ${t.short}` }],
+    });
     showToast(`You are now playing as ${t.name}`);
-  }, [showToast]);
+  }, [name, room, updateRoom, showToast]);
 
   const startAuctionHandler = ()=>{
     onStart();

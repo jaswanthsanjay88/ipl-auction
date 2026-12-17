@@ -26,6 +26,14 @@ export const nextBid = (current) => Number((current || 0) + 0.5).toFixed(2);
 
 export const roomCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
 
+// Parse price string like "₹15 Cr" or "₹16.35 Cr" → number
+export const parsePrice = (p) => {
+  if (typeof p === 'number') return p;
+  if (!p) return 0;
+  const m = String(p).match(/[\d.]+/);
+  return m ? Number(m[0]) : 0;
+};
+
 export const shuffle = (arr) => {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {

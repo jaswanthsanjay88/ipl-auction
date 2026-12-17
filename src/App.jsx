@@ -147,9 +147,9 @@ export default function App() {
                 <p className="text-center text-xs text-zinc-500 mt-2.5">Next: pick the auction</p>
               </div>
             </div>
-            <button onClick={()=>showToast('63 rooms open now — pick a format to join one')} className="w-full bg-[#121215] hover:bg-[#17171B] border border-[#27272A] rounded-xl py-3.5 px-4 flex items-center justify-between transition">
-              <span className="font-semibold text-sm">See live rooms</span>
-              <span className="text-emerald-400 text-xs font-medium flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"/>63 rooms open now</span>
+            <button onClick={()=>showToast('Create a room and share the link with friends')} className="w-full bg-[#121215] hover:bg-[#17171B] border border-[#27272A] rounded-xl py-3.5 px-4 flex items-center justify-between transition">
+              <span className="font-semibold text-sm">Create a room</span>
+              <span className="text-emerald-400 text-xs font-medium flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"/>Session-based · No backend</span>
             </button>
             <div className="grid grid-cols-3 gap-2 text-center">
               {[['₹120 Cr','Purse per team'],['150+','Real players'],['10 teams','Real players only']].map(([a,b])=>(
@@ -229,7 +229,7 @@ export default function App() {
               <div className="flex flex-col gap-3 mt-3">
                 <button onClick={()=>setPlayMode('join')} className={`text-left bg-[#121215] border rounded-2xl p-4 flex gap-3.5 transition ${playMode==='join'?'border-[#FACC15] ring-2 ring-[#FACC15]/15':'border-[#27272A] hover:border-zinc-600'}`}>
                   <span className={`w-5 h-5 rounded-full border-2 mt-0.5 shrink-0 flex items-center justify-center ${playMode==='join'?'border-[#FACC15]':'border-zinc-600'}`}>{playMode==='join' && <span className="w-2.5 h-2.5 rounded-full bg-[#FACC15]"/>}</span>
-                  <span><span className="font-bold block text-[15px]">Join a room that is waiting</span><span className="text-sm text-zinc-400 block mt-0.5">Faster. 11 rooms are waiting for players.</span></span>
+                  <span><span className="font-bold block text-[15px]">Join a room that is waiting</span><span className="text-sm text-zinc-400 block mt-0.5">Share your room link with friends to fill slots.</span></span>
                 </button>
                 <button onClick={()=>setPlayMode('create')} className={`text-left bg-[#121215] border rounded-2xl p-4 flex gap-3.5 transition ${playMode==='create'?'border-[#FACC15] ring-2 ring-[#FACC15]/15':'border-[#27272A] hover:border-zinc-600'}`}>
                   <span className={`w-5 h-5 rounded-full border-2 mt-0.5 shrink-0 flex items-center justify-center ${playMode==='create'?'border-[#FACC15]':'border-zinc-600'}`}>{playMode==='create' && <span className="w-2.5 h-2.5 rounded-full bg-[#FACC15]"/>}</span>

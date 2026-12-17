@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { parsePrice } from './data.js';
 
 const STORAGE_PREFIX = 'ipl_auction_room_';
 
@@ -73,7 +74,7 @@ export function SessionProvider({ children }) {
         teams: [],
         currentPlayer: null,
         currentPrice: 0,
-        timer: 20,
+        timer: 10,
         paused: false,
         ended: false,
         highestBidder: null,
@@ -158,11 +159,22 @@ export function SessionProvider({ children }) {
   const passPlayer = useCallback(() => {
     if (!session) return { ok: false, error: 'Not in a room' };
     const next = { ...room };
-    next.bids = [];
-    next.currentPrice = 0;
-    next.highestBidder = null;
-    next.activity = next.activity || [];
-    next.activity.push({ t: 'sys', text: 'Player passed — moved to next' });
+    const order = next.playerOrder || [];
+    const idx = (next.playerIndex ?? -1) + 1;
+    if (idx >= order.length) {
+      next.currentPlayer = null;
+      next.ended = true;
+      next.activity = next.activity || [];
+      next.activity.push({ t: 'sys', text: 'All players auctioned — auction ended' });
+    } else {
+      next.currentPlayer = order[idx];
+      next.currentPrice = parsePrice(order[idx]?.price);
+      next.playerIndex = idx;
+      next.bids = [];
+      next.highestBidder = null;
+      next.activity = next.activity || [];
+      next.activity.push({ t: 'sys', text: `Next player: ${order[idx].name}` });
+    }
     saveRoom(session.code, next);
     setRoom(next);
     if (broadcastRef.current) {
@@ -194,7 +206,7 @@ export function SessionProvider({ children }) {
     if (!session || session.role !== 'host') return;
     const next = { ...room };
     next.currentPlayer = player;
-    next.currentPrice = player?.basePrice || 0;
+    next.currentPrice = parsePrice(player?.price);
     next.bids = [];
     next.highestBidder = null;
     saveRoom(session.code, next);
