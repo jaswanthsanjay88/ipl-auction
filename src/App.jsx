@@ -51,20 +51,25 @@ export default function App() {
 
   const showToast = (m)=>{ setToast(m); setTimeout(()=>setToast(''),2600); };
 
-  const joinRoomByCode = (code, role='player') => {
+  const joinRoomByCode = async (code, role='player') => {
     setFinding(true);
-    const res = joinRoom({
-      code,
-      name: name || 'You',
-      teamId,
-      format,
-      role,
-    });
-    setFinding(false);
-    if (!res.ok) { showToast(res.error || 'Failed'); return; }
-    setJoinedCodeLocal(res.code);
-    setJoinedTeamIdLocal(teamId);
-    setStep(4); // go to lobby
+    try {
+      const res = await joinRoom({
+        code,
+        name: name || 'You',
+        teamId,
+        format,
+        role,
+      });
+      setFinding(false);
+      if (!res.ok) { showToast(res.error || 'Failed'); return; }
+      setJoinedCodeLocal(res.code);
+      setJoinedTeamIdLocal(teamId);
+      setStep(4); // go to lobby
+    } catch (err) {
+      setFinding(false);
+      showToast(err.message || 'Failed to join room');
+    }
   };
 
   const handleFind = ()=>{
