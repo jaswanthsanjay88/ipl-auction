@@ -247,6 +247,7 @@ export default function App() {
             code={joinedCode||roomCodeState}
             format={format}
             onBack={()=>setStep(3)}
+            onStart={()=>{ startAuction(); setStep(5); }}
             showToast={showToast}
           />
         )}

@@ -15,7 +15,7 @@ function TeamAvatar({ team, size=56, selected=false, taken=false }) {
   );
 }
 
-export default function Lobby({ name, team, code, format, onBack, showToast }) {
+export default function Lobby({ name, team, code, format, onBack, onStart, showToast }) {
   const { session, room, startAuction, placeBid, passPlayer, buyPlayer, setCurrentPlayer, updateRoom } = useSession();
   const [tab, setTab] = useState('players');
   const [chat, setChat] = useState('');
@@ -27,7 +27,7 @@ export default function Lobby({ name, team, code, format, onBack, showToast }) {
   const myTeam = teamsState.find(t => t.id === myTeamId);
   const myPurseComputed = myTeam ? myTeam.purse : 120;
 
-  const url = `https://iplauction.play/r/${code}`;
+  const url = `${window.location.origin}/r/${code}`;
   const copy = async ()=>{ try{ await navigator.clipboard.writeText(url);}catch{} setCopied(true); showToast('Link copied'); setTimeout(()=>setCopied(false),1800); };
 
   const sendChat = ()=>{
@@ -64,7 +64,7 @@ export default function Lobby({ name, team, code, format, onBack, showToast }) {
   }, [showToast]);
 
   const startAuctionHandler = ()=>{
-    startAuction();
+    onStart();
   };
 
   const takenIds = new Set(teamsState.filter(t=>t.taken).map(t=>t.id));

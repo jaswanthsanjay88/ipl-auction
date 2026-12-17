@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { PLAYERS_OBJ as PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode } from './data.js';
+import { PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode, shufflePlayers } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
 import { useSession } from './SessionContext.jsx';
 
@@ -9,6 +9,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   const [chat, setChat] = useState('');
   const [copied, setCopied] = useState(false);
   const [ended, setEnded] = useState(false);
+  const [playerInfo, setPlayerInfo] = useState(null); // { player, loading, error }
 
   // Session-synced state
   const state = room;
@@ -27,22 +28,44 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
     if (state?.ended) setEnded(true);
   }, [session, state]);
 
-  const p = state ? state.currentPlayer : PLAYERS[0];
+  // Auto-shuffle players and set first player when auction starts
+  useEffect(() => {
+    if (!state || state.paused || state.currentPlayer || state.ended) return;
+    const shuffled = shufflePlayers(PLAYERS);
+    const first = shuffled[0];
+    updateRoom({
+      currentPlayer: first,
+      currentPrice: first.basePrice,
+      bids: [],
+      highestBidder: null,
+      playerOrder: shuffled,
+      playerIndex: 0,
+      activity: [...(state.activity || []), { t: 'sys', text: 'Auction started — players in random order' }],
+    });
+  }, [state, PLAYERS, shufflePlayers, updateRoom]);
+
+  // Randomize player order when auction starts
+  useEffect(() => {
+    if (state?.currentPlayer && state?.teams && state.teams.length > 0) return;
+    // When auction starts, set a random first player
+  }, [state]);
+
+  const p = state ? state.currentPlayer : null;
   playerRef.current = p;
 
-  const flag = { IND: '🇮🇳', AUS: '🇦🇺', ENG: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', WI: '🇯🇲', SA: '🇿🇦', NZ: '🇳🇿', SL: '🇱🇰', BAN: '🇧🇩', AFG: '🇦🇫', IRE: '🇮🇪' }[p.country] || '🏳️';
+  const flag = { IND: '🇮🇳', AUS: '🇦🇺', ENG: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', WI: '🇯🇲', SA: '🇿🇦', NZ: '🇳🇿', SL: '🇱🇰', BAN: '🇧🇩', AFG: '🇦🇫', IRE: '🇮🇪' }[p?.country] || '🏳️';
 
-  const url = `https://iplauction.play/r/${code}`;
+  const url = `${window.location.origin}/r/${code}`;
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); showToast('Link copied'); setTimeout(() => setCopied(false), 1500); } catch {}
   };
 
-  const roleColor = { BAT: '#3B82F6', WK: '#8B5CF6', AR: '#F59E0B', BOWL: '#EF4444' }[p.role] || '#F59E0B';
+  const roleColor = { BAT: '#3B82F6', WK: '#8B5CF6', AR: '#F59E0B', BOWL: '#EF4444' }[p?.role] || '#F59E0B';
 
   const myTeam = state ? state.teams.find(t => t.id === myTeamId) : null;
   const myPurse = myTeam ? myTeam.purse : 120;
   const timer = state ? state.timer : 20;
-  const currentPrice = state ? state.currentPrice : p.basePrice;
+  const currentPrice = state ? state.currentPrice : p?.basePrice || 0;
   const highestBidder = state ? state.highestBidder : null;
   const bids = state ? state.bids : [];
   const squad = state ? state.squad : [];
@@ -80,6 +103,63 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
     if (!chat.trim()) return;
     setChat('');
   };
+
+  // Open player info modal
+  const openPlayerInfo = (player) => {
+    setPlayerInfo({ player, loading: true, error: null });
+    // Fetch photo from Wikipedia API
+    fetch(`https://en.wikipedia.org/w/api.php?action=query&prop=pageimages&format=json&pithumbsize=300&titles=${encodeURIComponent(player.name)}&origin=*`)
+      .then(r => r.json())
+      .then(data => {
+        const pages = data.query?.pages || {};
+        const page = Object.values(pages)[0];
+        const thumbnail = page?.thumbnail?.source || player.image;
+        setPlayerInfo(prev => ({ ...prev, loading: false, image: thumbnail }));
+      })
+      .catch(() => {
+        setPlayerInfo(prev => ({ ...prev, loading: false, image: player.image, error: 'Photo unavailable' }));
+      });
+  };
+
+  const closePlayerInfo = () => setPlayerInfo(null);
+
+  // Start auction: shuffle players and set first
+  const handleStartAuction = useCallback(() => {
+    if (!session || session.role !== 'host') { showToast('Only the host can start'); return; }
+    const shuffled = shufflePlayers(PLAYERS);
+    const first = shuffled[0];
+    updateRoom({
+      paused: false,
+      ended: false,
+      currentPlayer: first,
+      currentPrice: first.basePrice,
+      bids: [],
+      highestBidder: null,
+      playerOrder: shuffled,
+      playerIndex: 0,
+      activity: [...(room?.activity || []), { t: 'sys', text: 'Auction started — players in random order' }],
+    });
+    startAuction();
+  }, [session, room, updateRoom, startAuction, showToast, PLAYERS]);
+
+  const handleNextPlayer = useCallback(() => {
+    if (!session || session.role !== 'host') return;
+    const order = state?.playerOrder || [];
+    const idx = (state?.playerIndex ?? -1) + 1;
+    if (idx >= order.length) {
+      endAuction();
+      return;
+    }
+    const nextPlayer = order[idx];
+    updateRoom({
+      currentPlayer: nextPlayer,
+      currentPrice: nextPlayer.basePrice,
+      bids: [],
+      highestBidder: null,
+      playerIndex: idx,
+      activity: [...(state?.activity || []), { t: 'sys', text: `Next player: ${nextPlayer.name}` }],
+    });
+  }, [session, state, updateRoom, endAuction]);
 
   return (
     <div className="min-h-full bg-[#09090B] text-zinc-50 flex flex-col">
@@ -121,12 +201,21 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#FACC15] via-[#F59E0B] to-transparent opacity-60"/>
           <div className="flex flex-col md:flex-row md:items-center gap-4">
             <div className="flex items-center gap-3">
-              <span className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border border-[1px] ${roleColor}/30 text-${roleColor.includes('3B82')?'blue':roleColor.includes('EF44')?'red':roleColor.includes('F59E')?'amber':'purple'}-400`}>{p.role}</span>
-              <span className="text-xs font-semibold bg-[#17171B] border border-[#27272A] rounded-full px-2.5 py-0.5 text-zinc-300">{flag} {p.country}</span>
+              {p && (
+                <>
+                  <span className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border border-[1px] ${roleColor}/30 text-${roleColor.includes('3B82')?'blue':roleColor.includes('EF44')?'red':roleColor.includes('F59E')?'amber':'purple'}-400`}>{ROLE_LABEL[p.role] || p.role}</span>
+                  <span className="text-xs font-semibold bg-[#17171B] border border-[#27272A] rounded-full px-2.5 py-0.5 text-zinc-300">{flag} {p.country}</span>
+                  <button onClick={()=>openPlayerInfo(p)} className="w-8 h-8 rounded-full bg-[#17171B] border border-[#27272A] flex items-center justify-center text-zinc-400 hover:text-white hover:border-zinc-500 shrink-0"><I.Info size={14}/></button>
+                </>
+              )}
             </div>
             <div className="flex-1 text-right md:text-left">
-              <div className="text-[26px] font-extrabold tracking-tight text-white">{p.name}</div>
-              <div className="text-zinc-400 text-xs mt-0.5">{p.team || 'Unsold'} · {p.iplTeam || 'IPL 2027'}</div>
+              {p && (
+                <>
+                  <div className="text-[26px] font-extrabold tracking-tight text-white">{p.name}</div>
+                  <div className="text-zinc-400 text-xs mt-0.5">{p.team || 'Unsold'} · {p.role}</div>
+                </>
+              )}
             </div>
             <div className="text-right">
               <div className="text-[28px] font-bold text-[#FACC15]">{Number(currentPrice).toFixed(2)} Cr</div>
@@ -137,8 +226,8 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
             <div className="flex items-center gap-2 text-sm">
               <span className="text-zinc-500">Purse:</span> <span className="font-bold text-zinc-200">₹{Number(myPurse).toFixed(2)} Cr</span>
             </div>
-            <button onClick={handleBid} disabled={myPurse < currentPrice || ended || paused || !state}
-              className={`flex-1 md:w-auto py-4 rounded-2xl font-bold text-[18px] transition shadow-[0_0_20px_rgba(34,197,94,.35)] ${myPurse < currentPrice || ended || paused || !state ? 'bg-[#27272A] text-zinc-500 cursor-not-allowed' : 'bg-[#22C55E] text-black hover:bg-[#34D39B] active:scale-[0.98]'}`}>
+            <button onClick={handleBid} disabled={myPurse < currentPrice || ended || paused || !state || !p}
+              className={`flex-1 md:w-auto py-4 rounded-2xl font-bold text-[18px] transition shadow-[0_0_20px_rgba(34,197,94,.35)] ${myPurse < currentPrice || ended || paused || !state || !p ? 'bg-[#27272A] text-zinc-500 cursor-not-allowed' : 'bg-[#22C55E] text-black hover:bg-[#34D39B] active:scale-[0.98]'}`}>
               BID {Number(currentPrice).toFixed(2)} Cr
             </button>
           </div>
@@ -219,6 +308,66 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
             <h2 className="text-2xl font-bold text-white mb-2">Auction Ended</h2>
             <p className="text-zinc-400 text-sm mb-6">Your squad: {squad.length} players · Spent: ₹{Number(squad.reduce((a, s) => a + s.price, 0)).toFixed(2)} Cr</p>
             <button onClick={() => { setEnded(false); onExit(); }} className="w-full bg-[#FACC15] text-black font-bold rounded-xl py-3.5">Back to lobby</button>
+          </div>
+        </div>
+      )}
+
+      {/* Player Info Modal */}
+      {playerInfo && (
+        <div className="fixed inset-0 z-50 bg-[#09090B]/95 backdrop-blur-sm flex items-center justify-center">
+          <div className="bg-[#121215] border border-[#27272A] rounded-3xl p-6 max-w-md w-full mx-4 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-bold text-white">{playerInfo.player.name}</h2>
+              <button onClick={closePlayerInfo} className="w-8 h-8 rounded-full bg-[#17171B] border border-[#27272A] flex items-center justify-center text-zinc-400 hover:text-white"><I.X size={16}/></button>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-[#27272A] bg-[#09090B] flex-shrink-0">
+                {playerInfo.loading ? (
+                  <div className="w-full h-full flex items-center justify-center text-zinc-500 text-xs">Loading photo…</div>
+                ) : (
+                  <img src={playerInfo.image || playerInfo.player.image} alt={playerInfo.player.name} className="w-full h-full object-cover" onError={(e)=>{e.target.src=playerInfo.player.image;}} />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border border-[1px] ${roleColor}/30 text-${roleColor.includes('3B82')?'blue':roleColor.includes('EF44')?'red':roleColor.includes('F59E')?'amber':'purple'}-400`}>{ROLE_LABEL[playerInfo.player.role] || playerInfo.player.role}</span>
+                  <span className="text-xs font-semibold bg-[#17171B] border border-[#27272A] rounded-full px-2 py-0.5 text-zinc-300">{flag} {playerInfo.player.country}</span>
+                </div>
+                <div className="text-zinc-400 text-sm mt-1">{playerInfo.player.team || 'Unsold'} · {playerInfo.player.role}</div>
+              </div>
+            </div>
+
+            <div className="bg-[#17171B] border border-[#27272A] rounded-xl p-4">
+              <div className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Career Stats</div>
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div><span className="text-zinc-500 block text-[10px] uppercase">Matches</span><span className="text-zinc-200 font-semibold">{playerInfo.player.career.matches}</span></div>
+                <div><span className="text-zinc-500 block text-[10px] uppercase">Runs</span><span className="text-zinc-200 font-semibold">{playerInfo.player.career.runs}</span></div>
+                <div><span className="text-zinc-500 block text-[10px] uppercase">Highest Score</span><span className="text-zinc-200 font-semibold">{playerInfo.player.career.highestScore}</span></div>
+                <div><span className="text-zinc-500 block text-[10px] uppercase">Average</span><span className="text-zinc-200 font-semibold">{playerInfo.player.career.average}</span></div>
+                <div><span className="text-zinc-500 block text-[10px] uppercase">Strike Rate</span><span className="text-zinc-200 font-semibold">{playerInfo.player.career.strikeRate}</span></div>
+                <div><span className="text-zinc-500 block text-[10px] uppercase">Fifties</span><span className="text-zinc-200 font-semibold">{playerInfo.player.career.fifties}</span></div>
+                <div><span className="text-zinc-500 block text-[10px] uppercase">Hundreds</span><span className="text-zinc-200 font-semibold">{playerInfo.player.career.hundreds}</span></div>
+                <div><span className="text-zinc-500 block text-[10px] uppercase">Wickets</span><span className="text-zinc-200 font-semibold">{playerInfo.player.career.wickets}</span></div>
+              </div>
+              <div className="mt-4">
+                <div className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">Batting / Bowling Style</div>
+                <div className="text-sm text-zinc-200"><span className="font-semibold">Batting:</span> {playerInfo.player.battingStyle}</div>
+                <div className="text-sm text-zinc-200"><span className="font-semibold">Bowling:</span> {playerInfo.player.bowlingStyle}</div>
+              </div>
+              <div className="mt-4">
+                <div className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">IPL Price</div>
+                <div className="text-sm text-[#FACC15] font-bold">{playerInfo.player.price}</div>
+              </div>
+              <div className="mt-4">
+                <div className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">Records</div>
+                <ul className="text-sm text-zinc-200 space-y-1 list-disc list-inside">
+                  {playerInfo.player.career.records.map((r, i) => <li key={i}>{r}</li>)}
+                </ul>
+              </div>
+            </div>
+
+            <button onClick={closePlayerInfo} className="w-full bg-[#FACC15] text-black font-bold rounded-xl py-3">Close</button>
           </div>
         </div>
       )}
