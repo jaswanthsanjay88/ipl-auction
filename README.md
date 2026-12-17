@@ -4,6 +4,26 @@ A live, session-based IPL player auction where **10 real users** each own a team
 
 No database. Rooms live purely in **server memory** — create a room, share the 6-character code, and start bidding. Rooms are cleaned up when empty or when the server restarts.
 
+## Features
+
+- 🏏 **10 IPL teams** — CSK, MI, RCB, KKR, RR, SRH, DC, PBKS, LSG, GT with 150+ real IPL players
+- 🔌 **Real-time WebSocket bidding** — Socket.io keeps purse, timer, price, and squad synced across all 10 clients
+- 💰 **Real auction purse logic** — bid commits your purse immediately; when you're outbid, your previous committed amount is refunded back to your purse
+- 🔐 **Session-based rooms** — 6-character room codes; create, share, join. No accounts, no database
+- ⏱️ **20-second bid timer** — per-player countdown with auto-skip
+- 👑 **Host controls** — room host starts, pauses, and ends the auction
+- 📱 **Responsive React frontend** — Vite + React, works on desktop and mobile
+
+## Tech Stack
+
+| Layer | Tech |
+|-------|------|
+| Frontend | React 19 + Vite |
+| Real-time | Socket.io / socket.io-client |
+| Backend | Express.js (Node.js) |
+| State | In-memory `Map<code, Room>` (no database) |
+| Styling | Plain CSS |
+
 ## Architecture
 
 ```
@@ -11,7 +31,7 @@ No database. Rooms live purely in **server memory** — create a room, share the
 │  Frontend   │ ◄──────────────────────────────► │  Backend         │
 │  Vite + React│  :5173                          │  Express + Socket│
 └─────────────┘  (create/join, bid, purse sync)  │  :5000 (in-memory)│
-                                                 └──────────────────┘
+                                                  └──────────────────┘
 ```
 
 ### Backend (`server/index.js`)
@@ -83,6 +103,16 @@ ipl-auction/
 │   └── package.json
 └── dist/                # Vite build output
 ```
+
+## Contributing
+
+Pull requests are welcome! For major changes, please open an issue first to discuss what you'd like to change.
+
+1. Fork the repo
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
 
 ## License
 
