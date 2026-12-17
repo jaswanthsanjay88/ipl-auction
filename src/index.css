@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: #09090B;
+  color: #FAFAFA;
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: #27272A; border-radius: 99px; }
+::-webkit-scrollbar-track { background: transparent; }
+@keyframes pop { 0%{transform:scale(.96)} 60%{transform:scale(1.03)} 100%{transform:scale(1)} }
+@keyframes slideUp { from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:translateY(0)} }
+@keyframes pulseDot { 0%,100%{opacity:1} 50%{opacity:.35} }
+@keyframes shimmer { from{background-position:200% 0} to{background-position:-200% 0} }
+.anim-pop { animation: pop .35s cubic-bezier(.2,.9,.3,1.2) both; }
+.anim-up { animation: slideUp .35s ease both; }
+.live-dot { animation: pulseDot 1.4s infinite; }
+input:focus { outline: none; }
