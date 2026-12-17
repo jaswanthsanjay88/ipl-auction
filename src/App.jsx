@@ -51,11 +51,10 @@ export default function App() {
 
   const showToast = (m)=>{ setToast(m); setTimeout(()=>setToast(''),2600); };
 
-  const handleFind = ()=>{
+  const joinRoomByCode = (code, role='player') => {
     setFinding(true);
-    const role = playMode === 'create' ? 'host' : 'player';
     const res = joinRoom({
-      code: roomCodeState,
+      code,
       name: name || 'You',
       teamId,
       format,
@@ -67,6 +66,20 @@ export default function App() {
     setJoinedTeamIdLocal(teamId);
     setStep(4); // go to lobby
   };
+
+  const handleFind = ()=>{
+    joinRoomByCode(roomCodeState, playMode === 'create' ? 'host' : 'player');
+  };
+
+  // Auto-join room from URL path (/r/CODE)
+  useEffect(() => {
+    const handleUrlJoin = (ev) => {
+      const { code } = ev.detail || {};
+      if (code) joinRoomByCode(code, 'player');
+    };
+    window.addEventListener('auction-join-url', handleUrlJoin);
+    return () => window.removeEventListener('auction-join-url', handleUrlJoin);
+  }, []);
 
   useEffect(() => {
     if (session) {

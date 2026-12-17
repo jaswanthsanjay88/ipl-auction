@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode, shufflePlayers } from './data.js';
+import { PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode, shufflePlayers, ROLE_LABEL } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
 import { useSession } from './SessionContext.jsx';
 
@@ -19,6 +19,18 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   const formatLabel = format === 'mini' ? 'Mini Auction 2027' : 'Mega Auction';
 
   const playerRef = useRef(null);
+
+  // Auto-join room from URL path (/r/CODE)
+  useEffect(() => {
+    const path = window.location.pathname;
+    const match = path.match(/^\/r\/([A-Z0-9]+)$/);
+    if (match && match[1] && match[1] !== code) {
+      // URL has a room code different from current — auto-join
+      const urlCode = match[1];
+      // Signal App to join this room via a custom event
+      window.dispatchEvent(new CustomEvent('auction-join-url', { detail: { code: urlCode } }));
+    }
+  }, []);
 
   useEffect(() => {
     if (session) {
