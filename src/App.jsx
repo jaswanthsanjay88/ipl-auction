@@ -98,7 +98,7 @@ export default function App() {
   return (
     <div className="min-h-full bg-[#09090B] text-zinc-50 flex flex-col">
       {toast && <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#17171B] border border-[#27272A] text-sm px-4 py-2.5 rounded-full shadow-2xl anim-up flex items-center gap-2"><span className="text-[#FACC15]"><I.Check size={15}/></span>{toast}</div>}
-      {!connected && <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#B91C1C] text-white text-sm px-4 py-2.5 rounded-full shadow-2xl anim-up flex items-center gap-2"><span className="text-[#FCA5A5]"><I.AlertCircle size={15}/></span>Disconnected from auction server</div>}
+      {!connected && <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#B91C1C] text-white text-sm px-4 py-2.5 rounded-full shadow-2xl anim-up flex items-center gap-2"><span className="text-[#FCA5A5]"><I.AlertCircle size={15}/></span>Session not active</div>}
       <div className="flex-1 w-full max-w-xl mx-auto px-4 py-6 sm:py-10 flex flex-col">
         {step===1 && (
           <div className="anim-up flex flex-col gap-5 my-auto w-full">
@@ -233,10 +233,10 @@ export default function App() {
                 className="w-full bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 text-[15px] font-mono text-zinc-200 uppercase focus:border-[#FACC15] focus:ring-2 focus:ring-[#FACC15]/20 transition"
               />
             </div>
-            <button onClick={handleFind} disabled={finding || !connected} className="w-full bg-[#FACC15] hover:bg-[#FDE047] disabled:opacity-70 text-black font-bold rounded-xl py-3.5 transition mt-1 flex items-center justify-center gap-2">
+            <button onClick={handleFind} disabled={finding} className="w-full bg-[#FACC15] hover:bg-[#FDE047] disabled:opacity-70 text-black font-bold rounded-xl py-3.5 transition mt-1 flex items-center justify-center gap-2">
               {finding ? <><span className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin"/> Finding a room…</> : (playMode==='create' ? 'Create room' : 'Find a room')}
             </button>
-            {!connected && <p className="text-center text-xs text-zinc-500 mt-2">Connecting to auction server…</p>}
+            {!connected && <p className="text-center text-xs text-zinc-500 mt-2">Starting session…</p>}
           </div>
         )}
 
@@ -246,7 +246,6 @@ export default function App() {
             team={teamById(joinedTeamId)||team}
             code={joinedCode||roomCodeState}
             format={format}
-            socket={socket}
             onBack={()=>setStep(3)}
             showToast={showToast}
           />
