@@ -79,22 +79,40 @@ export function SessionProvider({ children }) {
   // --- Firebase Auth ---
   useEffect(() => {
     let mounted = true;
-    ensureFirebase().then(({ auth }) => {
-      if (!mounted) return;
-      const unsub = onAuthStateChanged(auth, (u) => {
-        setUser(u);
-        if (u) {
-          setConnected(true);
-          // Write presence
-          const presRef = rtdbRef(presencePath(u.uid));
-          rtdbSet(presRef, { online: true, lastSeen: rtdbServerTimestamp() });
-          // On disconnect, mark offline
-          presRef.onDisconnect().set({ online: false, lastSeen: rtdbServerTimestamp() });
-        }
-      });
-      return () => unsub && unsub();
-    }).catch(() => {});
-    return () => { mounted = false; };
+    let authUnsub = null;
+
+    const init = async () => {
+      try {
+        const { auth } = await ensureFirebase();
+        if (!mounted) return;
+        authUnsub = onAuthStateChanged(auth, (u) => {
+          if (!mounted) return;
+          setUser(u);
+          if (u) {
+            setConnected(true);
+            // Write presence
+            const presRef = rtdbRef(presencePath(u.uid));
+            rtdbSet(presRef, { online: true, lastSeen: rtdbServerTimestamp() });
+            // On disconnect, mark offline
+            presRef.onDisconnect().set({ online: false, lastSeen: rtdbServerTimestamp() });
+          } else {
+            // No Firebase user — app still works in local mode
+            setConnected(true);
+          }
+        });
+      } catch (err) {
+        // Firebase unavailable — degrade gracefully to local mode
+        if (!mounted) return;
+        setConnected(true);
+        setError('Firebase unavailable — running in local mode');
+      }
+    };
+
+    init();
+    return () => {
+      mounted = false;
+      if (authUnsub) authUnsub();
+    };
   }, []);
 
   const signInAnonymously = useCallback(async () => {
