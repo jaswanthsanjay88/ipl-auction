@@ -32,16 +32,10 @@ export const ensureFirebase = async () => {
           auth = getAuth(app);
           db = getDatabase(app);
           firestore = getFirestore(app);
-          // Sign in anonymously if no user
-          await new Promise((resolve) => {
-            onAuthStateChanged(auth, (user) => {
-              if (!user) {
-                signInAnonymously(auth).then(resolve).catch(resolve);
-              } else {
-                resolve();
-              }
-            });
-          });
+          // Note: do NOT auto sign-in here. SessionContext handles auth
+          // state and sign-in separately with proper error handling.
+          // Auto sign-in here caused Firebase SDK to hit signUp API with
+          // invalid config → 400 CONFIGURATION_NOT_FOUND errors.
         } catch (err) {
           // Firebase init failed — degrade gracefully
           app = auth = db = firestore = null;

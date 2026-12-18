@@ -125,6 +125,12 @@ export function SessionProvider({ children }) {
   const signInAnonymously = useCallback(async () => {
     try {
       const cred = await signInAnon();
+      if (!cred) {
+        // Firebase not configured — create a local anonymous user
+        const localUser = { uid: 'local-' + Math.random().toString(36).slice(2), anonymous: true };
+        setUser(localUser);
+        return { ok: true, user: localUser };
+      }
       setUser(cred.user);
       return { ok: true, user: cred.user };
     } catch (err) {
@@ -136,6 +142,10 @@ export function SessionProvider({ children }) {
   const signInWithGoogleProvider = useCallback(async () => {
     try {
       const cred = await signInWithGoogle();
+      if (!cred) {
+        setError('Google sign-in unavailable — Firebase not configured');
+        return { ok: false, error: 'Firebase not configured' };
+      }
       setUser(cred.user);
       return { ok: true, user: cred.user };
     } catch (err) {
