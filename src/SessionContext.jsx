@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
-import { parsePrice } from './data.js';
+import { parsePrice, TEAMS } from './data.js';
 import { firebaseConfig } from './firebase/config.js';
 import { initializeApp } from 'firebase/app';
 import { getDatabase, ref, set, get, onValue, push, remove, serverTimestamp } from 'firebase/database';
@@ -72,14 +72,42 @@ export function SessionProvider({ children }) {
       next.players = next.players || {};
       next.players[name] = { name, teamId, joinedAt: Date.now() };
       if (role === 'host') next.host = name;
+      // Ensure the joining player's team is in the teams array so bidding works
+      const teamExists = next.teams?.some(t => t.id === teamId);
+      if (!teamExists) {
+        const teamInfo = TEAMS?.find(t => t.id === teamId);
+        next.teams = next.teams || [];
+        next.teams.push({
+          id: teamId,
+          name: teamInfo?.name || teamId,
+          short: teamInfo?.short || teamId,
+          color: teamInfo?.color || '#6366f1',
+          bg: teamInfo?.bg || '#4f46e5',
+          text: teamInfo?.text || '#ffffff',
+          taken: true,
+          purse: 120,
+          players: [],
+        });
+      }
     } else {
+      const teamInfo = TEAMS?.find(t => t.id === teamId);
       next = {
         code,
         format,
         host: role === 'host' ? name : null,
         createdAt: Date.now(),
         players: { [name]: { name, teamId, joinedAt: Date.now() } },
-        teams: [],
+        teams: [{
+          id: teamId,
+          name: teamInfo?.name || teamId,
+          short: teamInfo?.short || teamId,
+          color: teamInfo?.color || '#6366f1',
+          bg: teamInfo?.bg || '#4f46e5',
+          text: teamInfo?.text || '#ffffff',
+          taken: true,
+          purse: 120,
+          players: [],
+        }],
         currentPlayer: null,
         currentPrice: 0,
         timer: 10,
