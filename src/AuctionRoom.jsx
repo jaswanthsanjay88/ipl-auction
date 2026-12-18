@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode, shufflePlayers, ROLE_LABEL, parsePrice } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
 import { TeamLogo } from './logos.jsx';
@@ -229,14 +230,24 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
       </div>
 
       {paused && isHost && (
-        <div className="bg-[#121215] border border-[#FACC15]/30 text-center px-4 py-2 text-sm font-semibold text-[#FACC15]">
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          className="bg-[#121215] border border-[#FACC15]/30 text-center px-4 py-2 text-sm font-semibold text-[#FACC15]"
+        >
           Auction paused by host — click play to resume
-        </div>
+        </motion.div>
       )}
 
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {/* Active Player Card */}
-        <div className="bg-[#121215] border border-[#27272A] rounded-3xl p-5 mb-5 shadow-xl relative overflow-hidden">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.95 }}
+          className="bg-[#121215] border border-[#27272A] rounded-3xl p-5 mb-5 shadow-xl relative overflow-hidden"
+        >
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#FACC15] via-[#F59E0B] to-transparent opacity-60"/>
           <div className="flex flex-col md:flex-row md:items-center gap-4">
             <div className="flex items-center gap-3">
@@ -286,7 +297,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
               <span className="text-zinc-500">@</span> <span className="text-emerald-400">{Number(highestBidder.price).toFixed(2)} Cr</span>
             </div>
           )}
-        </div>
+        </motion.div>
 
         {/* Tabs */}
         <div className="flex border-b border-[#27272A] mb-4">
@@ -304,20 +315,31 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
         <div className="bg-[#121215] border border-[#27272A] rounded-2xl overflow-hidden flex flex-col min-h-[300px]">
           <div className="flex-1 p-4 overflow-y-auto">
             {tab === 'activity' && (
-              <div className="flex flex-col gap-2">
+              <AnimatePresence>
                 {activity.map((m, i) => (
-                  <div key={i} className={`flex items-start gap-2 text-sm ${m.t === 'sys' ? 'text-zinc-500' : m.t === 'bid' ? 'text-zinc-300' : 'text-emerald-400 font-medium'}`}>
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className={`flex items-start gap-2 text-sm ${m.t === 'sys' ? 'text-zinc-500' : m.t === 'bid' ? 'text-zinc-300' : 'text-emerald-400 font-medium'}`}
+                  >
                     <span className="w-1 h-1 rounded-full mt-2 shrink-0 bg-zinc-600"/>
                     <span>{m.text}</span>
-                  </div>
+                  </motion.div>
                 ))}
                 {activity.length === 0 && <p className="text-zinc-500 text-sm text-center mt-8">No activity yet</p>}
-              </div>
+              </AnimatePresence>
             )}
             {tab === 'squad' && (
               <div className="flex flex-col gap-3">
                 {squad.map((s, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 bg-[#09090B]/30 border border-[#27272A]/50 rounded-xl">
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="flex items-center gap-3 p-3 bg-[#09090B]/30 border border-[#27272A]/50 rounded-xl"
+                  >
                     <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[#17171B] border border-[#27272A]"><TeamLogo team={teamById(s.buyerTeamId || 'CSK')} size={14} /></div>
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-zinc-200 truncate">{s.player.name}</div>
@@ -325,7 +347,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
                     </div>
                     <div className={`font-bold text-right ${s.buyerTeamId === myTeamId ? 'text-emerald-400' : 'text-zinc-300'}`}>₹{Number(s.price).toFixed(2)} Cr</div>
                     {s.buyerTeamId === myTeamId && <span className="text-[10px] font-bold bg-emerald-400/10 text-emerald-400 px-2 py-0.5 rounded-full">YOU</span>}
-                  </div>
+                  </motion.div>
                 ))}
                 {squad.length === 0 && <p className="text-zinc-500 text-sm text-center mt-8">No players bought yet</p>}
               </div>
@@ -336,14 +358,19 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
                   const isMe = m.by === (myName || name);
                   const bubbleClass = isMe ? 'bg-[#FACC15] text-black font-medium' : m.t === 'sys' ? 'bg-transparent text-zinc-500 text-xs w-full text-center' : 'bg-[#1C1C21] border border-[#27272A]';
                   return (
-                    <div key={i} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, x: isMe ? 20 : -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+                    >
                       <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${bubbleClass}`}>
                         {m.t === 'sys' ? m.text : (<>
                           <span className="font-semibold block text-xs opacity-70">{m.by}</span>
                           {m.text}
                         </>)}
                       </div>
-                    </div>
+                    </motion.div>
                   );
                 })}
                 <div className="mt-4 border-t border-[#27272A] pt-3 flex gap-2">
@@ -371,19 +398,29 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
 
       {ended && (
         <div className="fixed inset-0 z-50 bg-[#09090B]/90 backdrop-blur-sm flex items-center justify-center">
-          <div className="bg-[#121215] border border-[#27272A] rounded-3xl p-8 text-center max-w-md mx-4 shadow-2xl">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            className="bg-[#121215] border border-[#27272A] rounded-3xl p-8 text-center max-w-md mx-4 shadow-2xl"
+          >
             <div className="text-4xl mb-4">🏁</div>
             <h2 className="text-2xl font-bold text-white mb-2">Auction Ended</h2>
             <p className="text-zinc-400 text-sm mb-6">Your squad: {(squad||[]).length} players · Spent: ₹{Number((squad||[]).reduce((a, s) => a + s.price, 0)).toFixed(2)} Cr</p>
             <button onClick={() => { setEnded(false); onExit(); }} className="w-full bg-[#FACC15] text-black font-bold rounded-xl py-3.5">Back to lobby</button>
-          </div>
+          </motion.div>
         </div>
       )}
 
       {/* Player Info Modal */}
       {playerInfo && (
         <div className="fixed inset-0 z-50 bg-[#09090B]/95 backdrop-blur-sm flex items-center justify-center">
-          <div className="bg-[#121215] border border-[#27272A] rounded-3xl p-6 max-w-md w-full mx-4 shadow-2xl flex flex-col gap-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            className="bg-[#121215] border border-[#27272A] rounded-3xl p-6 max-w-md w-full mx-4 shadow-2xl flex flex-col gap-4"
+          >
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-bold text-white">{playerInfo.player.name}</h2>
               <button onClick={closePlayerInfo} className="w-8 h-8 rounded-full bg-[#17171B] border border-[#27272A] flex items-center justify-center text-zinc-400 hover:text-white"><I.X size={16}/></button>
@@ -436,7 +473,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
             </div>
 
             <button onClick={closePlayerInfo} className="w-full bg-[#FACC15] text-black font-bold rounded-xl py-3">Close</button>
-          </div>
+          </motion.div>
         </div>
       )}
     </div>
