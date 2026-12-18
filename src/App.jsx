@@ -278,15 +278,17 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <div className="mt-3">
-              <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2 block">Room code</label>
-              <input
-                value={roomCodeState}
-                onChange={e=>setRoomCodeState(e.target.value.toUpperCase())}
-                maxLength={6}
-                className="w-full bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 text-[15px] font-mono text-zinc-200 uppercase focus:border-[#FACC15] focus:ring-2 focus:ring-[#FACC15]/20 transition"
-              />
-            </div>
+            {playMode === 'create' && (
+              <div className="mt-3">
+                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2 block">Room code</label>
+                <input
+                  value={roomCodeState}
+                  onChange={e=>setRoomCodeState(e.target.value.toUpperCase())}
+                  maxLength={6}
+                  className="w-full bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 text-[15px] font-mono text-zinc-200 uppercase focus:border-[#FACC15] focus:ring-2 focus:ring-[#FACC15]/20 transition"
+                />
+              </div>
+            )}
             <button onClick={handleFind} disabled={finding} className="w-full bg-[#FACC15] hover:bg-[#FDE047] disabled:opacity-70 text-black font-bold rounded-xl py-3.5 transition mt-1 flex items-center justify-center gap-2">
               {finding ? <><span className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin"/> Finding a room…</> : (playMode==='create' ? 'Create room' : 'Find a room')}
             </button>

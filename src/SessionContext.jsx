@@ -66,7 +66,7 @@ const DEFAULT_SETTINGS = {
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null); // { uid, name, teamId, format, role, code, joined }
   const [room, setRoom] = useState(null); // full room state from Firebase RTDB
-  const [connected, setConnected] = useState(false);
+  const [connected, setConnected] = useState(true); // always works — local mode if Firebase unavailable
   const [error, setError] = useState(null);
   const [user, setUser] = useState(null); // Firebase Auth user
 
@@ -195,6 +195,11 @@ export function SessionProvider({ children }) {
       listenerRef.current = null;
     }
     codeRef.current = code;
+    const firebase = ensureFirebase(); // may be null in local mode
+    if (!firebase || !firebase.db) {
+      // Local mode — no RTDB listener, keep state in memory
+      return;
+    }
     const path = rtdbRef(roomPath(code));
     listenerRef.current = rtdbOnValue(path, (snapshot) => {
       if (snapshot.exists()) {
