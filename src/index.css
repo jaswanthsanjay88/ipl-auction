@@ -1,3 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #09090B;
+  --color-card: #121215;
+  --color-card2: #17171B;
+  --color-line: #27272A;
+  --color-amber2: #FACC15;
+  --color-amber3: #F59E0B;
+  --font-sans: Inter, system-ui, sans-serif;
+}
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
 body {

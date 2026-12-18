@@ -74,7 +74,7 @@ export default function App() {
       setFinding(false);
       if (!res.ok) { showToast(res.error || 'Failed'); return; }
       setJoinedCodeLocal(res.code);
-      setJoinedTeamIdLocal(teamId);
+      setJoinedTeamIdLocal(joinTeam);
       setStep(4); // go to lobby
     } catch (err) {
       setFinding(false);
@@ -86,13 +86,13 @@ export default function App() {
     joinRoomByCode(roomCodeState, playMode === 'create' ? 'host' : 'player');
   };
 
-  // Detect URL room code on mount — go straight to lobby with name entry
+  // Detect URL room code on mount — go to home for name entry, then join lobby
   useEffect(() => {
     const path = window.location.pathname;
     const match = path.match(/^\/r\/([A-Z0-9]+)$/);
     if (match && match[1]) {
       setUrlJoinCode(match[1]);
-      setStep(4); // Go directly to lobby, skip home/format/privacy
+      setStep(1); // Go to home to enter name, then join room
     }
   }, []);
 

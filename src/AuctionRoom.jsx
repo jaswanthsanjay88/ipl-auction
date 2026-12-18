@@ -97,7 +97,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
 
   const roleColor = { BAT: '#3B82F6', WK: '#8B5CF6', AR: '#F59E0B', BOWL: '#EF4444' }[p?.role] || '#F59E0B';
 
-  const myTeam = state ? state.teams.find(t => t.id === myTeamId) : null;
+  const myTeam = state ? state.teams?.find(t => t.id === myTeamId) : null;
   const myPurse = myTeam ? myTeam.purse : 120;
   const currentPrice = state ? Number(state.currentPrice ?? parsePrice(p?.price) ?? 0) : 0;
   const highestBidder = state ? state.highestBidder : null;
