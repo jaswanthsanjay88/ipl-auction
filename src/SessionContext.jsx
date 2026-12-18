@@ -15,6 +15,7 @@ import {
   auctionActionSchema,
   nominatePlayerSchema,
   buyPlayerSchema,
+  auctionFormatSchema,
 } from './validation/schemas.js';
 // RoomSettings and PlaceBidInput types are inferred via z.infer at call sites
 import {
@@ -77,19 +78,23 @@ export function SessionProvider({ children }) {
 
   // --- Firebase Auth ---
   useEffect(() => {
-    const unsub = onAuthStateChanged(ensureFirebase().then(({ auth }) => auth).catch(() => null), (u) => {
-      setUser(u);
-      if (u) {
-        setConnected(true);
-        // Write presence
-        const { db } = ensureFirebase();
-        const presRef = rtdbRef(presencePath(u.uid));
-        rtdbSet(presRef, { online: true, lastSeen: rtdbServerTimestamp() });
-        // On disconnect, mark offline
-        presRef.onDisconnect().set({ online: false, lastSeen: rtdbServerTimestamp() });
-      }
-    });
-    return () => unsub && unsub();
+    let mounted = true;
+    ensureFirebase().then(({ auth }) => {
+      if (!mounted) return;
+      const unsub = onAuthStateChanged(auth, (u) => {
+        setUser(u);
+        if (u) {
+          setConnected(true);
+          // Write presence
+          const presRef = rtdbRef(presencePath(u.uid));
+          rtdbSet(presRef, { online: true, lastSeen: rtdbServerTimestamp() });
+          // On disconnect, mark offline
+          presRef.onDisconnect().set({ online: false, lastSeen: rtdbServerTimestamp() });
+        }
+      });
+      return () => unsub && unsub();
+    }).catch(() => {});
+    return () => { mounted = false; };
   }, []);
 
   const signInAnonymously = useCallback(async () => {
