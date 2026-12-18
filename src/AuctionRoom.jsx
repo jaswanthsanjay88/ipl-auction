@@ -7,6 +7,7 @@ import { useSession } from './SessionContext.jsx';
 export default function AuctionRoom({ name, team, format, code, onExit, showToast, toast, startAuction, pauseAuction, continueAuction, endAuction, isHost }) {
   const { session, room, placeBid, passPlayer, buyPlayer, setCurrentPlayer, updateRoom } = useSession();
   const passingRef = useRef(false);
+  const lastPassAt = useRef(0);
   const [tab, setTab] = useState('activity');
   const [chat, setChat] = useState('');
   const [copied, setCopied] = useState(false);
@@ -61,8 +62,10 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   const paused = state ? state.paused : false;
 
   const handlePass = useCallback(() => {
-    if (ended || paused || passingRef.current) return;
+    const now = Date.now();
+    if (ended || paused || passingRef.current || now - lastPassAt.current < 1500) return;
     passingRef.current = true;
+    lastPassAt.current = now;
     const res = passPlayer();
     if (!res.ok) showToast(res.error || 'Pass failed');
     passingRef.current = false;
@@ -315,7 +318,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
               <div className="flex flex-col gap-3">
                 {squad.map((s, i) => (
                   <div key={i} className="flex items-center gap-3 p-3 bg-[#09090B]/30 border border-[#27272A]/50 rounded-xl">
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[#17171B] border border-[#27272A]"><TeamLogo team={teamById(s.player.team || 'CSK')} size={14} /></div>
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[#17171B] border border-[#27272A]"><TeamLogo team={teamById(s.buyerTeamId || 'CSK')} size={14} /></div>
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-zinc-200 truncate">{s.player.name}</div>
                       <div className="text-xs text-zinc-500">{s.player.role} · {s.player.country}</div>

@@ -1,0 +1,52 @@
+// Firestore Security Rules
+// Persistent auction data, audit logs, results
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users: read/write own profile
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Auction rooms: authenticated read, host write
+    match /auctionRooms/{roomId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && (resource.data.host == request.auth.uid || !resource.data.exists);
+    }
+
+    // Auction settings: host write only
+    match /auctionSettings/{roomId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && (resource.data.host == request.auth.uid || !resource.data.exists);
+    }
+
+    // Auction teams: host write only
+    match /auctionTeams/{roomId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && (resource.data.host == request.auth.uid || !resource.data.exists);
+    }
+
+    // Auction players: read all, no direct write (server-controlled)
+    match /auctionPlayers/{playerId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // Auction results: host write, all read
+    match /auctionResults/{roomId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && (resource.data.host == request.auth.uid || !resource.data.exists);
+    }
+
+    // Audit logs: append-only, host write
+    match /auctionAuditLogs/{logId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+  }
+}

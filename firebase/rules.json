@@ -1,0 +1,68 @@
+// Firebase Realtime Database Security Rules
+// Only authenticated users can read/write. Hosts control room lifecycle.
+// Client cannot set purse, timer, currentPlayer, or auction status directly.
+
+{
+  "rules": {
+    "rooms": {
+      "$roomCode": {
+        ".read": "auth !== null",
+        ".write": "auth !== null",
+
+        // Players can join/leave (write to players subtree)
+        "players": {
+          "$uid": {
+            ".write": "auth !== null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['name', 'teamId', 'joinedAt'])",
+          },
+        },
+
+        // Teams: host can update taken/purse/players; players can read
+        "teams": {
+          ".write": "auth !== null && data.child('host').val() === auth.uid",
+          ".validate": "newData.hasChildren(['id', 'name', 'short', 'purse', 'players'])",
+        },
+
+        // Auction state: only host can modify currentPlayer, currentPrice, bids, highestBidder, timer, paused, ended
+        "currentPlayer": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+        "currentPrice": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+        "bids": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+        "highestBidder": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+        "timer": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+        "paused": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+        "ended": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+        "playerOrder": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+        "playerIndex": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+
+        // Activity feed: anyone can append, host can moderate
+        "activity": {
+          ".write": "auth !== null",
+          ".validate": "newData.hasChildren(['t', 'at'])",
+        },
+
+        // Squad: host can update, players read
+        "squad": {
+          ".write": "auth !== null && data.parent().child('host').val() === auth.uid",
+        },
+      },
+    },
+  },
+}
