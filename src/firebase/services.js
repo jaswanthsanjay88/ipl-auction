@@ -21,22 +21,33 @@ let initPromise = null;
 export const ensureFirebase = async () => {
   if (app) return { app, auth, db, firestore };
   if (!initPromise) {
-    initPromise = (async () => {
-      app = initializeApp(firebaseConfig);
-      auth = getAuth(app);
-      db = getDatabase(app);
-      firestore = getFirestore(app);
-      // Sign in anonymously if no user
-      await new Promise((resolve) => {
-        onAuthStateChanged(auth, (user) => {
-          if (!user) {
-            signInAnonymously(auth).then(resolve).catch(resolve);
-          } else {
-            resolve();
-          }
-        });
-      });
-    })();
+    const hasConfig = firebaseConfig.apiKey && firebaseConfig.projectId;
+    if (!hasConfig) {
+      // Firebase not configured — degrade gracefully to local mode
+      initPromise = Promise.resolve(null);
+    } else {
+      initPromise = (async () => {
+        try {
+          app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getDatabase(app);
+          firestore = getFirestore(app);
+          // Sign in anonymously if no user
+          await new Promise((resolve) => {
+            onAuthStateChanged(auth, (user) => {
+              if (!user) {
+                signInAnonymously(auth).then(resolve).catch(resolve);
+              } else {
+                resolve();
+              }
+            });
+          });
+        } catch (err) {
+          // Firebase init failed — degrade gracefully
+          app = auth = db = firestore = null;
+        }
+      })();
+    }
   }
   await initPromise;
   return { app, auth, db, firestore };

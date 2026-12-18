@@ -83,8 +83,15 @@ export function SessionProvider({ children }) {
 
     const init = async () => {
       try {
-        const { auth } = await ensureFirebase();
+        const firebase = await ensureFirebase();
         if (!mounted) return;
+        if (!firebase || !firebase.auth) {
+          // Firebase not configured — run in local mode
+          setConnected(true);
+          setError('Firebase not configured — running in local mode');
+          return;
+        }
+        const { auth } = firebase;
         authUnsub = onAuthStateChanged(auth, (u) => {
           if (!mounted) return;
           setUser(u);
@@ -155,7 +162,13 @@ export function SessionProvider({ children }) {
 
   // --- Room helpers ---
   const saveRoom = useCallback(async (code, next) => {
-    const { db } = await ensureFirebase();
+    const firebase = await ensureFirebase();
+    if (!firebase || !firebase.db) {
+      // Local mode — keep state in memory only
+      setRoom(next);
+      return;
+    }
+    const { db } = firebase;
     await rtdbSet(rtdbRef(roomPath(code)), next);
     setRoom(next);
     // Persist to Firestore
@@ -165,7 +178,12 @@ export function SessionProvider({ children }) {
   }, []);
 
   const loadRoom = useCallback(async (code) => {
-    const { db } = await ensureFirebase();
+    const firebase = await ensureFirebase();
+    if (!firebase || !firebase.db) {
+      // Local mode — no persisted rooms
+      return null;
+    }
+    const { db } = firebase;
     const snap = await rtdbGet(rtdbRef(roomPath(code)));
     return snap.exists() ? snap.val() : null;
   }, []);
