@@ -135,6 +135,7 @@ export function SessionProvider({ children }) {
         return { ok: true, user: localUser };
       }
       setUser(cred.user);
+      uidRef.current = cred.user.uid;
       return { ok: true, user: cred.user };
     } catch (err) {
       setError(err.message);
@@ -150,6 +151,7 @@ export function SessionProvider({ children }) {
         return { ok: false, error: 'Firebase not configured' };
       }
       setUser(cred.user);
+      uidRef.current = cred.user.uid;
       return { ok: true, user: cred.user };
     } catch (err) {
       setError(err.message);
