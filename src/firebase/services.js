@@ -55,17 +55,20 @@ export const ensureFirebase = async () => {
 
 export const signInAnon = async () => {
   await ensureFirebase();
+  if (!auth) return null;
   return signInAnonymously(auth);
 };
 
 export const signInWithGoogle = async () => {
   await ensureFirebase();
+  if (!auth) return null;
   const provider = new GoogleAuthProvider();
   return signInWithPopup(auth, provider);
 };
 
 export const signOut = async () => {
   await ensureFirebase();
+  if (!auth) return;
   return auth.signOut();
 };
 
