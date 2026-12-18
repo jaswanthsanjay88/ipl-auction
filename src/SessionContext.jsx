@@ -96,6 +96,7 @@ export function SessionProvider({ children }) {
           if (!mounted) return;
           setUser(u);
           if (u) {
+            uidRef.current = u.uid;
             setConnected(true);
             // Write presence
             const presRef = rtdbRef(presencePath(u.uid));
@@ -104,6 +105,7 @@ export function SessionProvider({ children }) {
             presRef.onDisconnect().set({ online: false, lastSeen: rtdbServerTimestamp() });
           } else {
             // No Firebase user — app still works in local mode
+            uidRef.current = null;
             setConnected(true);
           }
         });
@@ -128,6 +130,7 @@ export function SessionProvider({ children }) {
       if (!cred) {
         // Firebase not configured — create a local anonymous user
         const localUser = { uid: 'local-' + Math.random().toString(36).slice(2), anonymous: true };
+        uidRef.current = localUser.uid;
         setUser(localUser);
         return { ok: true, user: localUser };
       }
@@ -222,105 +225,117 @@ export function SessionProvider({ children }) {
 
   // --- Join or create a room ---
   const joinRoom = useCallback(async ({ code, name, teamId, format, role = 'player' }) => {
-    // Validate inputs
-    const codeParse = roomCodeSchema.safeParse(code);
-    if (!codeParse.success) return { ok: false, error: 'Invalid room code' };
-    const nameParse = playerNameSchema.safeParse(name);
-    if (!nameParse.success) return { ok: false, error: 'Invalid name' };
-    const teamParse = teamIdSchema.safeParse(teamId);
-    if (!teamParse.success) return { ok: false, error: 'Invalid team' };
-    const formatParse = auctionFormatSchema.safeParse(format);
-    if (!formatParse.success) return { ok: false, error: 'Invalid format' };
+    try {
+      // Validate inputs
+      const codeParse = roomCodeSchema.safeParse(code);
+      if (!codeParse.success) return { ok: false, error: 'Invalid room code' };
+      const nameParse = playerNameSchema.safeParse(name);
+      if (!nameParse.success) return { ok: false, error: 'Invalid name' };
+      const teamParse = teamIdSchema.safeParse(teamId);
+      if (!teamParse.success) return { ok: false, error: 'Invalid team' };
+      const formatParse = auctionFormatSchema.safeParse(format);
+      if (!formatParse.success) return { ok: false, error: 'Invalid format' };
 
-    await ensureFirebase();
-    const existing = await loadRoom(code);
-    let next;
-
-    if (existing) {
-      // Room exists — join as player
-      if (existing.ended && !existing.paused) {
-        return { ok: false, error: 'Auction has ended' };
+      // Ensure user is signed in so uidRef.current is set before writing to Firebase
+      if (!uidRef.current) {
+        const signedIn = await signInAnonymously();
+        if (!signedIn.ok) {
+          return { ok: false, error: signedIn.error || 'Failed to sign in' };
+        }
       }
-      next = { ...existing };
-      next.players = next.players || {};
-      // Prevent duplicate join with same name
-      if (next.players[name]) {
-        return { ok: false, error: 'Name already taken in this room' };
-      }
-      next.players[name] = { name, teamId, joinedAt: Date.now(), uid: uidRef.current };
-      if (role === 'host' && !existing.host) next.host = name;
 
-      // Ensure the joining player's team is in the teams array
-      const teamExists = next.teams?.some((t) => t.id === teamId);
-      if (!teamExists) {
+      await ensureFirebase();
+      const existing = await loadRoom(code);
+      let next;
+
+      if (existing) {
+        // Room exists — join as player
+        if (existing.ended && !existing.paused) {
+          return { ok: false, error: 'Auction has ended' };
+        }
+        next = { ...existing };
+        next.players = next.players || {};
+        // Prevent duplicate join with same name
+        if (next.players[name]) {
+          return { ok: false, error: 'Name already taken in this room' };
+        }
+        next.players[name] = { name, teamId, joinedAt: Date.now(), uid: uidRef.current };
+        if (role === 'host' && !existing.host) next.host = name;
+
+        // Ensure the joining player's team is in the teams array
+        const teamExists = next.teams?.some((t) => t.id === teamId);
+        if (!teamExists) {
+          const teamInfo = TEAMS.find((t) => t.id === teamId);
+          next.teams = next.teams || [];
+          next.teams.push({
+            id: teamId,
+            name: teamInfo?.name || teamId,
+            short: teamInfo?.short || teamId,
+            color: teamInfo?.color || '#6366f1',
+            bg: teamInfo?.bg || '#4f46e5',
+            text: teamInfo?.text || '#ffffff',
+            taken: true,
+            purse: DEFAULT_SETTINGS.purse,
+            players: [],
+          });
+        }
+      } else {
+        // Create new room — host
         const teamInfo = TEAMS.find((t) => t.id === teamId);
-        next.teams = next.teams || [];
-        next.teams.push({
-          id: teamId,
-          name: teamInfo?.name || teamId,
-          short: teamInfo?.short || teamId,
-          color: teamInfo?.color || '#6366f1',
-          bg: teamInfo?.bg || '#4f46e5',
-          text: teamInfo?.text || '#ffffff',
-          taken: true,
-          purse: DEFAULT_SETTINGS.purse,
-          players: [],
-        });
+        next = {
+          code,
+          format: formatParse.data,
+          host: name,
+          createdAt: Date.now(),
+          players: { [name]: { name, teamId, joinedAt: Date.now(), uid: uidRef.current } },
+          teams: [{
+            id: teamId,
+            name: teamInfo?.name || teamId,
+            short: teamInfo?.short || teamId,
+            color: teamInfo?.color || '#6366f1',
+            bg: teamInfo?.bg || '#4f46e5',
+            text: teamInfo?.text || '#ffffff',
+            taken: true,
+            purse: DEFAULT_SETTINGS.purse,
+            players: [],
+          }],
+          settings: DEFAULT_SETTINGS,
+          currentPlayer: null,
+          currentPrice: 0,
+          timer: DEFAULT_SETTINGS.timerSeconds,
+          paused: false,
+          ended: false,
+          highestBidder: null,
+          bids: [],
+          squad: [],
+          playerOrder: [],
+          playerIndex: -1,
+          activity: [
+            { t: 'sys', text: `${name} created room ${code}`, at: Date.now() },
+          ],
+        };
       }
-    } else {
-      // Create new room — host
-      const teamInfo = TEAMS.find((t) => t.id === teamId);
-      next = {
+
+      await saveRoom(code, next);
+      setSession({
+        uid: uidRef.current,
         code,
+        name,
+        teamId,
         format: formatParse.data,
-        host: name,
-        createdAt: Date.now(),
-        players: { [name]: { name, teamId, joinedAt: Date.now(), uid: uidRef.current } },
-        teams: [{
-          id: teamId,
-          name: teamInfo?.name || teamId,
-          short: teamInfo?.short || teamId,
-          color: teamInfo?.color || '#6366f1',
-          bg: teamInfo?.bg || '#4f46e5',
-          text: teamInfo?.text || '#ffffff',
-          taken: true,
-          purse: DEFAULT_SETTINGS.purse,
-          players: [],
-        }],
-        settings: DEFAULT_SETTINGS,
-        currentPlayer: null,
-        currentPrice: 0,
-        timer: DEFAULT_SETTINGS.timerSeconds,
-        paused: false,
-        ended: false,
-        highestBidder: null,
-        bids: [],
-        squad: [],
-        playerOrder: [],
-        playerIndex: -1,
-        activity: [
-          { t: 'sys', text: `${name} created room ${code}`, at: Date.now() },
-        ],
-      };
+        role,
+        joined: true,
+      });
+      setConnected(true);
+
+      initListener(code);
+
+      return { ok: true, code, state: next };
+    } catch (err) {
+      console.error('[joinRoom] error:', err);
+      return { ok: false, error: err.message || 'Failed to create/join room' };
     }
-
-    await saveRoom(code, next);
-    setSession({
-      uid: uidRef.current,
-      code,
-      name,
-      teamId,
-      format: formatParse.data,
-      role,
-      joined: true,
-    });
-    setConnected(true);
-    uidRef.current = uidRef.current;
-
-    initListener(code);
-
-    return { ok: true, code, state: next };
-  }, [loadRoom, saveRoom, initListener, uidRef]);
+  }, [loadRoom, saveRoom, initListener, uidRef, signInAnonymously]);
 
   // --- Leave room ---
   const leaveRoom = useCallback(async () => {
