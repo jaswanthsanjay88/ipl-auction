@@ -6,6 +6,7 @@ import { useSession } from './SessionContext.jsx';
 
 export default function AuctionRoom({ name, team, format, code, onExit, showToast, toast, startAuction, pauseAuction, continueAuction, endAuction, isHost }) {
   const { session, room, placeBid, passPlayer, buyPlayer, setCurrentPlayer, updateRoom } = useSession();
+  const passingRef = useRef(false);
   const [tab, setTab] = useState('activity');
   const [chat, setChat] = useState('');
   const [copied, setCopied] = useState(false);
@@ -60,9 +61,11 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   const paused = state ? state.paused : false;
 
   const handlePass = useCallback(() => {
-    if (ended || paused) return;
+    if (ended || paused || passingRef.current) return;
+    passingRef.current = true;
     const res = passPlayer();
     if (!res.ok) showToast(res.error || 'Pass failed');
+    passingRef.current = false;
   }, [ended, paused, passPlayer, showToast]);
 
   // Countdown timer
@@ -259,14 +262,25 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
             <div className="flex items-center gap-2 text-sm">
               <span className="text-zinc-500">Purse:</span> <span className="font-bold text-zinc-200">₹{Number(myPurse).toFixed(2)} Cr</span>
             </div>
-            <button onClick={handleBid} disabled={myPurse < currentPrice || ended || paused || !state || !p}
-              className={`flex-1 md:w-auto py-4 rounded-2xl font-bold text-[18px] transition shadow-[0_0_20px_rgba(34,197,94,.35)] ${myPurse < currentPrice || ended || paused || !state || !p ? 'bg-[#27272A] text-zinc-500 cursor-not-allowed' : 'bg-[#22C55E] text-black hover:bg-[#34D39B] active:scale-[0.98]'}`}>
-              BID {Number(currentPrice).toFixed(2)} Cr
-            </button>
+            <div className="flex gap-2">
+              <button onClick={handleBid} disabled={myPurse < currentPrice || ended || paused || !state || !p}
+                className={`flex-1 md:w-auto py-4 rounded-2xl font-bold text-[18px] transition shadow-[0_0_20px_rgba(34,197,94,.35)] ${myPurse < currentPrice || ended || paused || !state || !p ? 'bg-[#27272A] text-zinc-500 cursor-not-allowed' : 'bg-[#22C55E] text-black hover:bg-[#34D39B] active:scale-[0.98]'}`}>
+                BID {Number(currentPrice).toFixed(2)} Cr
+              </button>
+              {highestBidder && highestBidder.team === myTeamId && (
+                <button onClick={() => buyPlayer(p)} disabled={ended || paused || !state || !p}
+                  className="py-4 px-6 rounded-2xl font-bold text-[16px] bg-[#FACC15] text-black hover:bg-[#FDE047] active:scale-[0.98] transition shrink-0">
+                  BUY
+                </button>
+              )}
+            </div>
           </div>
           {highestBidder && (
             <div className="mt-4 flex items-center gap-2 text-xs font-semibold bg-[#17171B] border border-[#27272A]/50 rounded-full px-3 py-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 live-dot"/> Current leader: <span className="text-emerald-400">{highestBidder.name}</span> @ {Number(highestBidder.price).toFixed(2)} Cr
+              <span className="w-2 h-2 rounded-full bg-emerald-400 live-dot"/>
+              <TeamLogo team={teamById(highestBidder.team || 'CSK')} size={12} />
+              <span className="text-emerald-400">{highestBidder.name}</span>
+              <span className="text-zinc-500">@</span> <span className="text-emerald-400">{Number(highestBidder.price).toFixed(2)} Cr</span>
             </div>
           )}
         </div>
@@ -347,7 +361,6 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
           {/* Bottom chat bar */}
           <div className="border-t border-[#27272A] p-3 flex gap-2 bg-[#09090B]">
             <input value={chat} onChange={e => setChat(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendChat()} placeholder="Send a message…" className="flex-1 bg-[#121215] border border-[#27272A] rounded-full px-4 py-2.5 text-sm placeholder:text-zinc-600 focus:border-[#FACC15]"/>
-            <button className="w-10 h-10 rounded-full bg-[#17171B] border border-[#27272A] flex items-center justify-center text-zinc-400 hover:text-white shrink-0"><I.Image size={17}/></button>
             <button onClick={sendChat} className="w-10 h-10 rounded-full bg-[#FACC15] text-black flex items-center justify-center shrink-0 hover:bg-[#FDE047]"><I.Send size={17}/></button>
           </div>
         </div>

@@ -38,7 +38,7 @@ export default function Lobby({ name, team, code, format, onBack, onStart, showT
 
   const sendChat = ()=>{
     if(!chat.trim() || !session) return;
-    const msg = { t: 'chat', by: name, text: chat.trim(), at: Date.now() };
+    const msg = { t: 'chat', by: session.name || name, text: chat.trim(), at: Date.now() };
     // Optimistic local update so message appears instantly
     setMsgs(prev => [...prev, {kind: msg.t, from: msg.by, text: msg.text, at: msg.at}]);
     const next = { ...room };

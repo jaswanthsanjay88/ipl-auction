@@ -178,6 +178,10 @@ export function SessionProvider({ children }) {
     next.bids.push({ price, bidderName, bidderTeam, at: Date.now() });
     next.currentPrice = price;
     next.highestBidder = { name: bidderName, price, team: bidderTeam };
+    // Deduct purse from the bidding team
+    next.teams = next.teams?.map(t =>
+      t.id === bidderTeam ? { ...t, purse: Math.max(0, t.purse - price) } : t
+    );
     next.activity = next.activity || [];
     next.activity.push({ t: 'bid', text: `${bidderName} bid ₹${price} Cr`, at: Date.now() });
     await saveRoom(session.code, next);
