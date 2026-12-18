@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { PLAYERS, TEAMS, teamById, fmt, nextBid, roomCode, shufflePlayers, ROLE_LABEL, parsePrice } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
+import { TeamLogo } from './logos.jsx';
 import { useSession } from './SessionContext.jsx';
 
 export default function AuctionRoom({ name, team, format, code, onExit, showToast, toast, startAuction, pauseAuction, continueAuction, endAuction, isHost }) {
@@ -10,6 +11,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   const [copied, setCopied] = useState(false);
   const [ended, setEnded] = useState(false);
   const [playerInfo, setPlayerInfo] = useState(null); // { player, loading, error }
+  const [activity, setActivity] = useState(room?.activity || []);
 
   // Session-synced state
   const state = room;
@@ -20,24 +22,14 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
 
   const playerRef = useRef(null);
 
-  // Auto-join room from URL path (/r/CODE)
-  useEffect(() => {
-    const path = window.location.pathname;
-    const match = path.match(/^\/r\/([A-Z0-9]+)$/);
-    if (match && match[1] && match[1] !== code) {
-      // URL has a room code different from current — auto-join
-      const urlCode = match[1];
-      // Signal App to join this room via a custom event
-      window.dispatchEvent(new CustomEvent('auction-join-url', { detail: { code: urlCode } }));
-    }
-  }, []);
-
+  // Sync local activity state when room updates from Firebase
   useEffect(() => {
     if (session) {
       setMyTeamId(session.teamId);
       setMyName(session.name);
     }
     if (state?.ended) setEnded(true);
+    if (state?.activity) setActivity(state.activity);
   }, [session, state]);
 
   // Auto-shuffle players and set first player when auction starts
@@ -59,11 +51,19 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   // Randomize player order when auction starts
   useEffect(() => {
     if (state?.currentPlayer && state?.teams && state.teams.length > 0) return;
-    // When auction starts, set a random first player
   }, [state]);
 
   const p = state ? state.currentPlayer : null;
   playerRef.current = p;
+
+  const timer = state ? state.timer : 10;
+  const paused = state ? state.paused : false;
+
+  const handlePass = useCallback(() => {
+    if (ended || paused) return;
+    const res = passPlayer();
+    if (!res.ok) showToast(res.error || 'Pass failed');
+  }, [ended, paused, passPlayer, showToast]);
 
   // Countdown timer
   const [timeLeft, setTimeLeft] = useState(timer);
@@ -99,13 +99,10 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
 
   const myTeam = state ? state.teams.find(t => t.id === myTeamId) : null;
   const myPurse = myTeam ? myTeam.purse : 120;
-  const timer = state ? state.timer : 10;
   const currentPrice = state ? Number(state.currentPrice ?? parsePrice(p?.price) ?? 0) : 0;
   const highestBidder = state ? state.highestBidder : null;
   const bids = state ? state.bids : [];
   const squad = state ? state.squad : [];
-  const activity = state ? state.activity : [];
-  const paused = state ? state.paused : false;
 
   const handleBid = useCallback(() => {
     if (ended || paused || !state) return;
@@ -115,12 +112,6 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
     const res = placeBid({ price, bidderName: myName, bidderTeam: myTeamId });
     if (!res.ok) { showToast(res.error || 'Bid failed'); return; }
   }, [currentPrice, myPurse, ended, paused, state, myTeam, myName, myTeamId, placeBid, showToast]);
-
-  const handlePass = useCallback(() => {
-    if (ended || paused) return;
-    const res = passPlayer();
-    if (!res.ok) showToast(res.error || 'Pass failed');
-  }, [ended, paused, passPlayer, showToast]);
 
   const handlePause = useCallback(() => {
     pauseAuction();
@@ -135,7 +126,14 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
   }, [endAuction, showToast]);
 
   const sendChat = () => {
-    if (!chat.trim()) return;
+    if (!chat.trim() || !session) return;
+    const msg = { t: 'chat', by: myName || name, text: chat.trim(), at: Date.now() };
+    // Optimistic local update so message appears instantly
+    setActivity(prev => [...prev, msg]);
+    const next = { ...room };
+    next.activity = next.activity || [];
+    next.activity.push(msg);
+    updateRoom({ activity: next.activity });
     setChat('');
   };
 
@@ -303,7 +301,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
               <div className="flex flex-col gap-3">
                 {squad.map((s, i) => (
                   <div key={i} className="flex items-center gap-3 p-3 bg-[#09090B]/30 border border-[#27272A]/50 rounded-xl">
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-bold bg-[#17171B] border border-[#27272A]">{s.player.name.charAt(0)}</div>
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[#17171B] border border-[#27272A]"><TeamLogo team={teamById(s.player.team || 'CSK')} size={14} /></div>
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-zinc-200 truncate">{s.player.name}</div>
                       <div className="text-xs text-zinc-500">{s.player.role} · {s.player.country}</div>
@@ -316,11 +314,30 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
               </div>
             )}
             {tab === 'community' && (
-              <div className="text-center py-10 text-zinc-500 text-sm">Community chat coming soon — invite friends to bid together!</div>
+              <div className="flex flex-col gap-2">
+                {(activity || []).filter(m => m.t === 'chat').map((m, i) => {
+                  const isMe = m.by === (myName || name);
+                  const bubbleClass = isMe ? 'bg-[#FACC15] text-black font-medium' : m.t === 'sys' ? 'bg-transparent text-zinc-500 text-xs w-full text-center' : 'bg-[#1C1C21] border border-[#27272A]';
+                  return (
+                    <div key={i} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                      <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${bubbleClass}`}>
+                        {m.t === 'sys' ? m.text : (<>
+                          <span className="font-semibold block text-xs opacity-70">{m.by}</span>
+                          {m.text}
+                        </>)}
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="mt-4 border-t border-[#27272A] pt-3 flex gap-2">
+                  <input value={chat} onChange={e => setChat(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendChat()} placeholder="Send a message…" className="flex-1 bg-[#121215] border border-[#27272A] rounded-full px-4 py-2.5 text-sm placeholder:text-zinc-600 focus:border-[#FACC15]"/>
+                  <button onClick={sendChat} className="w-10 h-10 rounded-full bg-[#FACC15] text-black flex items-center justify-center shrink-0 hover:bg-[#FDE047]"><I.Send size={17}/></button>
+                </div>
+              </div>
             )}
             {tab === 'settings' && (
               <div className="flex flex-col gap-3 text-sm">
-                <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Bid timer</span><span className="font-semibold">20 seconds</span></div>
+                <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Bid timer</span><span className="font-semibold">10 seconds</span></div>
                 <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Your purse</span><span className="font-semibold">₹{Number(myPurse).toFixed(2)} Cr</span></div>
                 <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Empty slots</span><span className="font-semibold text-emerald-400">Real players only</span></div>
                 <button onClick={onExit} className="w-full bg-[#121215] border border-[#27272A] rounded-xl py-3 text-sm font-semibold text-zinc-300 hover:text-white">Leave room</button>

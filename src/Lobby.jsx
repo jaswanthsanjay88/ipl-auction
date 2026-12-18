@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { TEAMS, teamById } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
+import { TeamLogo } from './logos.jsx';
 import { useSession } from './SessionContext.jsx';
 
 function TeamAvatar({ team, size=56, selected=false, taken=false }) {
   return (
     <div className="relative shrink-0" style={{width:size,height:size}}>
-      <div className="w-full h-full rounded-full flex items-center justify-center font-extrabold text-lg border-2 transition-all"
+      <div className="w-full h-full rounded-full flex items-center justify-center border-2 transition-all"
         style={{ background: team.bg, color: team.text, borderColor: selected ? '#FACC15' : team.color, boxShadow: selected ? '0 0 0 3px rgba(250,204,21,.25)' : 'none', opacity: taken?0.55:1 }}>
-        {team.initial}
+        <TeamLogo team={team} size={size-8} />
       </div>
       {selected && <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#FACC15] text-black flex items-center justify-center"><I.Check size={12} sw={3}/></div>}
     </div>
@@ -22,6 +23,11 @@ export default function Lobby({ name, team, code, format, onBack, onStart, showT
   const [copied, setCopied] = useState(false);
   const [myTeamId, setMyTeamId] = useState(team.id);
   const [myPurse, setMyPurse] = useState(120);
+  const [msgs, setMsgs] = useState([
+    {kind:'sys', text:`${name} joined`},
+    {kind:'sys', text:`${name} selected ${team.short}`},
+    {kind:'sys', text:'Room created — waiting for players'},
+  ]);
 
   const teamsState = (room?.teams?.length ? room.teams : TEAMS.map(t=>({...t, taken:false, name:null, purse:120, squad:[]})));
   const myTeam = teamsState.find(t => t.id === myTeamId);
@@ -31,29 +37,30 @@ export default function Lobby({ name, team, code, format, onBack, onStart, showT
   const copy = async ()=>{ try{ await navigator.clipboard.writeText(url);}catch{} setCopied(true); showToast('Link copied'); setTimeout(()=>setCopied(false),1800); };
 
   const sendChat = ()=>{
-    if(!chat.trim()) return;
-    setMsgs(m=>[...m,{kind:'me',from:name,text:chat.trim()}]); setChat('');
+    if(!chat.trim() || !session) return;
+    const msg = { t: 'chat', by: name, text: chat.trim(), at: Date.now() };
+    // Optimistic local update so message appears instantly
+    setMsgs(prev => [...prev, {kind: msg.t, from: msg.by, text: msg.text, at: msg.at}]);
+    const next = { ...room };
+    next.activity = next.activity || [];
+    next.activity.push(msg);
+    updateRoom({ activity: next.activity });
+    setChat('');
   };
 
-  const [msgs, setMsgs] = useState([
-    {kind:'sys', text:`${name} joined`},
-    {kind:'sys', text:`${name} selected ${team.short}`},
-    {kind:'sys', text:'Room created — waiting for players'},
-  ]);
-
-  // Sync room state from session (localStorage + BroadcastChannel)
+  // Sync room state from Firebase
   useEffect(() => {
     if (!room) return;
+    setMyPurse(myPurseComputed);
     const activity = room.activity || [];
     const latest = activity[activity.length-1];
     if (latest) {
       setMsgs(prev => {
-        const already = prev.find(m => m.kind===latest.t && m.text===latest.text);
+        const already = prev.find(m => m.text===latest.text && m.at===latest.at);
         if (already) return prev;
-        return [...prev, {kind: latest.t, from: latest.by || 'System', text: latest.text}];
+        return [...prev, {kind: latest.t, from: latest.by || 'System', text: latest.text, at: latest.at}];
       });
     }
-    setMyPurse(myPurseComputed);
   }, [room, name, myPurseComputed]);
 
   const joinTeam = useCallback((tId) => {
@@ -139,7 +146,7 @@ export default function Lobby({ name, team, code, format, onBack, onStart, showT
           {tab==='settings' && (
             <div className="flex flex-col gap-3 text-sm">
               <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Your purse</span><span className="font-semibold">₹{myPurseComputed.toFixed(2)} Cr</span></div>
-              <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Bid timer</span><span className="font-semibold">20 seconds</span></div>
+              <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Bid timer</span><span className="font-semibold">10 seconds</span></div>
               <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Empty slots</span><span className="font-semibold text-emerald-400">{10 - teamsState.filter(t=>t.taken).length} open</span></div>
               <div className="flex justify-between bg-[#17171B] border border-[#27272A] rounded-xl px-4 py-3"><span className="text-zinc-400">Room privacy</span><span className="font-semibold">Public</span></div>
             </div>

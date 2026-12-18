@@ -120,6 +120,7 @@ export function SessionProvider({ children }) {
     if (!session || !codeRef.current) return;
     const next = { ...room, ...updates };
     await saveRoom(codeRef.current, next);
+    setRoom(next); // Optimistic local update so chat/activity appears instantly
   }, [session, room, saveRoom]);
 
   const startAuction = useCallback(async () => {

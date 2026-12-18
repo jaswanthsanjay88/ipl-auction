@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { TEAMS, PLAYERS, ROLE_LABEL, BOT_NAMES, BOT_PERSONAS, nextBid, fmt, shuffle, roomCode, teamById } from './data.js';
 import { I, WhatsAppIcon } from './icons.jsx';
+import { TeamLogo } from './logos.jsx';
 import AuctionRoom from './AuctionRoom.jsx';
 import Lobby from './Lobby.jsx';
 import { SessionProvider, useSession } from './SessionContext.jsx';
@@ -10,9 +11,9 @@ const PURSE = 120;
 function TeamAvatar({ team, size=56, selected=false, taken=false }) {
   return (
     <div className="relative shrink-0" style={{width:size,height:size}}>
-      <div className="w-full h-full rounded-full flex items-center justify-center font-extrabold text-lg border-2 transition-all"
+      <div className="w-full h-full rounded-full flex items-center justify-center border-2 transition-all"
         style={{ background: team.bg, color: team.text, borderColor: selected ? '#FACC15' : team.color, boxShadow: selected ? '0 0 0 3px rgba(250,204,21,.25)' : 'none', opacity: taken?0.55:1 }}>
-        {team.initial}
+        <TeamLogo team={team} size={size-8} />
       </div>
       {selected && <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#FACC15] text-black flex items-center justify-center"><I.Check size={12} sw={3}/></div>}
     </div>
@@ -23,7 +24,9 @@ function UserBadge({ name, team }) {
   if (!team) return null;
   return (
     <div className="flex items-center gap-2 bg-[#17171B] border border-[#27272A] rounded-full pl-1 pr-3 py-1">
-      <div className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold" style={{background:team.bg,color:team.text,border:`1.5px solid ${team.color}`}}>{team.initial}</div>
+      <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{background:team.bg,color:team.text,border:`1.5px solid ${team.color}`}}>
+        <TeamLogo team={team} size={14} />
+      </div>
       <span className="text-xs font-semibold text-zinc-200 truncate max-w-[120px]">{name||'You'}</span>
       <span className="text-zinc-600 text-xs">·</span>
       <span className="text-xs text-zinc-400">{team.short}</span>
@@ -47,6 +50,9 @@ export default function App() {
   const [joinedName, setJoinedNameLocal] = useState(null);
   const [finding, setFinding] = useState(false);
   const [toast, setToast] = useState('');
+  const [urlJoinCode, setUrlJoinCode] = useState(null);
+  const [joinPendingName, setJoinPendingName] = useState('');
+  const [joinPendingTeam, setJoinPendingTeam] = useState('CSK');
   const team = teamById(teamId);
 
   const showToast = (m)=>{ setToast(m); setTimeout(()=>setToast(''),2600); };
@@ -54,13 +60,17 @@ export default function App() {
   const joinRoomByCode = async (code, role='player') => {
     setFinding(true);
     try {
+      const joinName = joinPendingName || name || 'You';
+      const joinTeam = joinPendingTeam || teamId;
       const res = await joinRoom({
         code,
-        name: name || 'You',
-        teamId,
+        name: joinName,
+        teamId: joinTeam,
         format,
         role,
       });
+      setJoinPendingName('');
+      setJoinPendingTeam('CSK');
       setFinding(false);
       if (!res.ok) { showToast(res.error || 'Failed'); return; }
       setJoinedCodeLocal(res.code);
@@ -76,11 +86,21 @@ export default function App() {
     joinRoomByCode(roomCodeState, playMode === 'create' ? 'host' : 'player');
   };
 
-  // Auto-join room from URL path (/r/CODE)
+  // Detect URL room code on mount — go straight to lobby with name entry
+  useEffect(() => {
+    const path = window.location.pathname;
+    const match = path.match(/^\/r\/([A-Z0-9]+)$/);
+    if (match && match[1]) {
+      setUrlJoinCode(match[1]);
+      setStep(4); // Go directly to lobby, skip home/format/privacy
+    }
+  }, []);
+
+  // Auto-join room from URL path (/r/CODE) via custom event
   useEffect(() => {
     const handleUrlJoin = (ev) => {
       const { code } = ev.detail || {};
-      if (code) joinRoomByCode(code, 'player');
+      if (code) { setUrlJoinCode(code); setStep(1); }
     };
     window.addEventListener('auction-join-url', handleUrlJoin);
     return () => window.removeEventListener('auction-join-url', handleUrlJoin);
@@ -148,18 +168,31 @@ export default function App() {
                 <p className="text-center text-xs text-zinc-500 mt-3">Playing as <span className="text-zinc-200 font-medium">{team.name}</span></p>
               </div>
               <div>
-                <button onClick={()=>setStep(2)} className="w-full bg-[#FACC15] hover:bg-[#FDE047] active:scale-[0.99] text-black font-bold text-[15px] rounded-xl py-3.5 transition shadow-[0_8px_24px_rgba(250,204,21,.18)]">Next</button>
-                <p className="text-center text-xs text-zinc-500 mt-2.5">Next: pick the auction</p>
+                <button onClick={() => {
+                  if (urlJoinCode) {
+                    joinRoomByCode(urlJoinCode);
+                  } else {
+                    setStep(2);
+                  }
+                }} className="w-full bg-[#FACC15] hover:bg-[#FDE047] active:scale-[0.99] text-black font-bold text-[15px] rounded-xl py-3.5 transition shadow-[0_8px_24px_rgba(250,204,21,.18)]">
+                  {urlJoinCode ? 'Join room' : 'Next'}
+                </button>
+                <p className="text-center text-xs text-zinc-500 mt-2.5">{urlJoinCode ? 'Enter your name, then join the room' : 'Next: pick the auction'}</p>
+                {urlJoinCode && (
+                  <div className="bg-[#121215] border border-[#27272A] rounded-xl p-3 mt-3 flex items-center gap-2">
+                    <span className="text-zinc-400 text-sm">Joining room #{urlJoinCode} — enter your name above, then click Join room</span>
+                  </div>
+                )}
               </div>
-            </div>
-            <button onClick={()=>showToast('Create a room and share the link with friends')} className="w-full bg-[#121215] hover:bg-[#17171B] border border-[#27272A] rounded-xl py-3.5 px-4 flex items-center justify-between transition">
-              <span className="font-semibold text-sm">Create a room</span>
-              <span className="text-emerald-400 text-xs font-medium flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"/>Session-based · No backend</span>
-            </button>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              {[['₹120 Cr','Purse per team'],['150+','Real players'],['10 teams','Real players only']].map(([a,b])=>(
-                <div key={b} className="bg-[#121215] border border-[#27272A] rounded-xl py-3 px-2"><div className="font-bold text-sm">{a}</div><div className="text-[11px] text-zinc-500 mt-0.5">{b}</div></div>
-              ))}
+              <button onClick={()=>showToast('Create a room and share the link with friends')} className="w-full bg-[#121215] hover:bg-[#17171B] border border-[#27272A] rounded-xl py-3.5 px-4 flex items-center justify-between transition">
+                <span className="font-semibold text-sm">Create a room</span>
+                <span className="text-emerald-400 text-xs font-medium flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"/>Session-based · No backend</span>
+              </button>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                {[['₹120 Cr','Purse per team'],['150+','Real players'],['10 teams','Real players only']].map(([a,b])=>(
+                  <div key={b} className="bg-[#121215] border border-[#27272A] rounded-xl py-3 px-2"><div className="font-bold text-sm">{a}</div><div className="text-[11px] text-zinc-500 mt-0.5">{b}</div></div>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -191,11 +224,11 @@ export default function App() {
               {showMore && <>
                 <button onClick={()=>setFormat('t20')} className={`text-left bg-[#121215] border rounded-2xl p-5 transition ${format==='t20'?'border-[#FACC15] ring-2 ring-[#FACC15]/15':'border-[#27272A] hover:border-zinc-600'}`}>
                   <div className="font-bold text-[16px]">T20 Blast Auction</div>
-                  <p className="text-sm text-zinc-400 mt-1.5">₹90 Cr purse · Faster rounds · 200 players</p>
+                  <p className="text-sm text-zinc-400 mt-1.5 leading-relaxed">₹90 Cr purse · Faster rounds · 200 players</p>
                 </button>
                 <button onClick={()=>setFormat('legends')} className={`text-left bg-[#121215] border rounded-2xl p-5 transition ${format==='legends'?'border-[#FACC15] ring-2 ring-[#FACC15]/15':'border-[#27272A] hover:border-zinc-600'}`}>
                   <div className="font-bold text-[16px]">Legends Auction</div>
-                  <p className="text-sm text-zinc-400 mt-1.5">Retired stars return · ₹120 Cr purse · Fan favourite</p>
+                  <p className="text-sm text-zinc-400 mt-1.5 leading-relaxed">Retired stars return · ₹120 Cr purse · Fan favourite</p>
                 </button>
               </>}
               <button onClick={()=>setShowMore(!showMore)} className="flex items-center justify-center gap-1.5 text-sm text-zinc-400 hover:text-white py-1">
