@@ -1,5 +1,8 @@
 // Firestore Security Rules
 // Persistent auction data, audit logs, results
+// No-backend auction: host is stored as a player name (not a UID),
+// so we cannot compare request.auth.uid to host. Allow all
+// authenticated reads/writes instead.
 
 rules_version = '2';
 service cloud.firestore {
@@ -9,25 +12,22 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Auction rooms: authenticated read, host write
+    // Auction rooms: authenticated read/write
     match /auctionRooms/{roomId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null
-        && (resource.data.host == request.auth.uid || !resource.data.exists);
+      allow write: if request.auth != null;
     }
 
-    // Auction settings: host write only
+    // Auction settings: authenticated read/write
     match /auctionSettings/{roomId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null
-        && (resource.data.host == request.auth.uid || !resource.data.exists);
+      allow write: if request.auth != null;
     }
 
-    // Auction teams: host write only
+    // Auction teams: authenticated read/write
     match /auctionTeams/{roomId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null
-        && (resource.data.host == request.auth.uid || !resource.data.exists);
+      allow write: if request.auth != null;
     }
 
     // Auction players: read all, no direct write (server-controlled)
@@ -36,14 +36,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Auction results: host write, all read
+    // Auction results: authenticated read/write
     match /auctionResults/{roomId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null
-        && (resource.data.host == request.auth.uid || !resource.data.exists);
+      allow write: if request.auth != null;
     }
 
-    // Audit logs: append-only, host write
+    // Audit logs: append-only, authenticated write
     match /auctionAuditLogs/{logId} {
       allow read: if request.auth != null;
       allow write: if request.auth != null;
