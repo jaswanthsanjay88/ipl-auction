@@ -189,13 +189,13 @@ export function SessionProvider({ children }) {
   }, []);
 
   // Listen to RTDB for room updates (cross-device sync)
-  const initListener = useCallback((code) => {
+  const initListener = useCallback(async (code) => {
     if (listenerRef.current) {
       try { listenerRef.current(); } catch {}
       listenerRef.current = null;
     }
     codeRef.current = code;
-    const firebase = ensureFirebase(); // may be null in local mode
+    const firebase = await ensureFirebase(); // await so we get the resolved value, not a Promise
     if (!firebase || !firebase.db) {
       // Local mode — no RTDB listener, keep state in memory
       return;
