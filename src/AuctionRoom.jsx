@@ -202,7 +202,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
           <button onClick={onExit} className="w-8 h-8 rounded-full bg-[#121215] border border-[#27272A] flex items-center justify-center hover:border-zinc-500 shrink-0"><I.ChevronLeft size={16}/></button>
           <div className="min-w-0">
             <div className="font-bold truncate">Room <span className="text-[#FACC15] font-mono">#{code}</span></div>
-            <div className="text-[11px] text-zinc-500 truncate">{formatLabel} · {state ? state.teams.filter(t=>t.taken).length : 1}/10 players</div>
+            <div className="text-[11px] text-zinc-500 truncate">{formatLabel} · {state?.teams?.filter(t=>t.taken).length || 0}/10 players</div>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -358,7 +358,7 @@ export default function AuctionRoom({ name, team, format, code, onExit, showToas
           <div className="bg-[#121215] border border-[#27272A] rounded-3xl p-8 text-center max-w-md mx-4 shadow-2xl">
             <div className="text-4xl mb-4">🏁</div>
             <h2 className="text-2xl font-bold text-white mb-2">Auction Ended</h2>
-            <p className="text-zinc-400 text-sm mb-6">Your squad: {squad.length} players · Spent: ₹{Number(squad.reduce((a, s) => a + s.price, 0)).toFixed(2)} Cr</p>
+            <p className="text-zinc-400 text-sm mb-6">Your squad: {(squad||[]).length} players · Spent: ₹{Number((squad||[]).reduce((a, s) => a + s.price, 0)).toFixed(2)} Cr</p>
             <button onClick={() => { setEnded(false); onExit(); }} className="w-full bg-[#FACC15] text-black font-bold rounded-xl py-3.5">Back to lobby</button>
           </div>
         </div>

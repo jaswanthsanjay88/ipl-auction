@@ -169,14 +169,17 @@ export default function App() {
               </div>
               <div>
                 <button onClick={() => {
-                  if (urlJoinCode) {
-                    joinRoomByCode(urlJoinCode);
-                  } else {
-                    setStep(2);
-                  }
-                }} className="w-full bg-[#FACC15] hover:bg-[#FDE047] active:scale-[0.99] text-black font-bold text-[15px] rounded-xl py-3.5 transition shadow-[0_8px_24px_rgba(250,204,21,.18)]">
-                  {urlJoinCode ? 'Join room' : 'Next'}
-                </button>
+  if (urlJoinCode) {
+    // Store pending name/team before joining via URL
+    setJoinPendingName(name || 'You');
+    setJoinPendingTeam(teamId);
+    joinRoomByCode(urlJoinCode);
+  } else {
+    setStep(2);
+  }
+}} className="w-full bg-[#FACC15] hover:bg-[#FDE047] active:scale-[0.99] text-black font-bold text-[15px] rounded-xl py-3.5 transition shadow-[0_8px_24px_rgba(250,204,21,.18)]">
+  {urlJoinCode ? 'Join room' : 'Next'}
+</button>
                 <p className="text-center text-xs text-zinc-500 mt-2.5">{urlJoinCode ? 'Enter your name, then join the room' : 'Next: pick the auction'}</p>
                 {urlJoinCode && (
                   <div className="bg-[#121215] border border-[#27272A] rounded-xl p-3 mt-3 flex items-center gap-2">
